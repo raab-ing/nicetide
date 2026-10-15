@@ -962,17 +962,15 @@ private fun SolunarActivity(
                 for (row in cells.chunked(2)) {
                     Row(Modifier.fillMaxWidth()) {
                         for (c in row) {
-                            Row(
-                                Modifier.weight(1f).padding(end = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            Column(Modifier.weight(1f).padding(end = 10.dp)) {
                                 Text(c.value, style = MaterialTheme.typography.labelLarge,
                                     color = if (c.live) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (c.live) FontWeight.Bold else null)
-                                Spacer(Modifier.width(6.dp))
+                                    fontWeight = if (c.live) FontWeight.Bold else null,
+                                    maxLines = 1, softWrap = false)
                                 Text(c.label, style = MaterialTheme.typography.labelSmall,
-                                    color = if (c.live) MaterialTheme.colorScheme.primary else dim)
+                                    color = if (c.live) MaterialTheme.colorScheme.primary else dim,
+                                    maxLines = 1, softWrap = false)
                             }
                         }
                     }
