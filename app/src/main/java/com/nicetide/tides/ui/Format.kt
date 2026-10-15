@@ -163,4 +163,29 @@ object Format {
             else -> "${mins / 60}h ${mins % 60}m ago"
         }
     }
+
+    /** "Updated 20m ago · via NOAA" — the provenance tail shared by the
+     *  location pill and the ocean masthead. Only worth showing the source
+     *  when a fallback served the data, or heights are model-synthesized;
+     *  diacritic-insensitive compare drops a source that merely repeats the
+     *  place name ("via Puerto…" beside "Puerto Peñasco"). */
+    fun provenance(d: com.nicetide.tides.data.TideData, stale: Boolean,
+                   placeName: String): String {
+        fun strip(s: String) =
+            java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+                .replace("\\p{M}".toRegex(), "")
+        return listOfNotNull(
+            (if (stale) "Offline · updated " else "Updated ") + relTime(d.fetchedAt),
+            when {
+                d.estimated -> "Estimated tides"
+                d.source != "tide-forecast.com" -> {
+                    val src = if (strip(d.source)
+                            .contains(strip(placeName), ignoreCase = true))
+                        d.source.substringBefore(" ") else d.source
+                    "via $src"
+                }
+                else -> null
+            },
+        ).joinToString(" · ")
+    }
 }
