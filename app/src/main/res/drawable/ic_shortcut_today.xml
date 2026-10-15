@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48"
+    android:tint="#3AD6B4">
+    <!-- seafoam wave band — today's tide -->
+    <path
+        android:fillColor="#3AD6B4"
+        android:pathData="M6,27 C12,18 18,18 24,27 C30,36 36,36 42,27 L42,32 C36,40 30,40 24,32 C18,24 12,24 6,32 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EAF2F7"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M6,20 C12,12 18,12 24,20 C30,28 36,28 42,20" />
+</vector>
