@@ -470,10 +470,24 @@ fun LocationsScreen(
                                             Row(verticalAlignment =
                                                 Alignment.CenterVertically) {
                                                 if (loc.country.isNotBlank())
-                                                    Text(loc.country,
+                                                    Text(
+                                                        // atlas saves carry
+                                                        // the index's slugged
+                                                        // region text
+                                                        loc.country
+                                                            .replace('-', ' '),
                                                         style = MaterialTheme
                                                             .typography
-                                                            .bodySmall)
+                                                            .bodySmall,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = androidx
+                                                            .compose.ui.text
+                                                            .style.TextOverflow
+                                                            .Ellipsis,
+                                                        modifier = Modifier
+                                                            .weight(1f,
+                                                                fill = false))
                                                 if (loc.slug in offlineSlugs) {
                                                     if (loc.country
                                                         .isNotBlank())
@@ -483,14 +497,17 @@ fun LocationsScreen(
                                                                 .bodySmall,
                                                             color = MaterialTheme
                                                                 .colorScheme
-                                                                .onSurfaceVariant)
+                                                                .onSurfaceVariant,
+                                                            maxLines = 1)
                                                     Text("offline ready",
                                                         style = MaterialTheme
                                                             .typography
                                                             .bodySmall,
                                                         color = MaterialTheme
                                                             .colorScheme
-                                                            .primary)
+                                                            .primary,
+                                                        maxLines = 1,
+                                                        softWrap = false)
                                                 }
                                             }
                                         },
@@ -714,7 +731,7 @@ fun LocationsScreen(
                         slug = "noaa-${s.id}",
                         name = s.name,
                         country = s.state?.takeIf { it.isNotBlank() }
-                            ?: "United States",
+                            ?.replace('-', ' ') ?: "United States",
                         latitude = s.lat, longitude = s.lon))
                 onPicked()
             },
