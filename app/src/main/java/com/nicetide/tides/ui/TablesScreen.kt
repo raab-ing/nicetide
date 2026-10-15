@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -141,7 +142,8 @@ fun TablesScreen(
         // pills appear only in the full list, scrolling to a month's first
         // day.
         Row(
-            Modifier.fillMaxWidth()
+            Modifier.align(Alignment.CenterHorizontally)
+                .widthIn(max = CONTENT_MAX_W).fillMaxWidth()
                 // month pills must never be squeezed into wrapping —
                 // they scroll past the period pills instead
                 .horizontalScroll(rememberScrollState())
@@ -205,7 +207,9 @@ fun TablesScreen(
         }
     LazyColumn(
         state = listState,
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(1f)
+            .align(Alignment.CenterHorizontally)
+            .widthIn(max = CONTENT_MAX_W).fillMaxWidth(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
