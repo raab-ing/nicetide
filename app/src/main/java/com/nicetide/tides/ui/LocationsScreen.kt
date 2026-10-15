@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -267,7 +268,8 @@ fun LocationsScreen(
         loading = false
     }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it; pendingMatch = null; pendingGeo = null },
@@ -292,14 +294,16 @@ fun LocationsScreen(
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { doSearch() }),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+            modifier = Modifier.widthIn(max = CONTENT_MAX_W)
+                .fillMaxWidth().padding(vertical = 8.dp)
         )
 
         // Station Atlas — browse every NOAA prediction station on a map
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            modifier = Modifier.widthIn(max = CONTENT_MAX_W)
+                .fillMaxWidth().padding(bottom = 8.dp)
                 .clickable { atlasOpen = true },
         ) {
             ListItem(
@@ -315,7 +319,8 @@ fun LocationsScreen(
         }
 
         if (loading) {
-            Box(Modifier.fillMaxWidth().padding(24.dp),
+            Box(Modifier.widthIn(max = CONTENT_MAX_W).fillMaxWidth()
+                .padding(24.dp),
                 contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
@@ -325,7 +330,7 @@ fun LocationsScreen(
                 modifier = Modifier.padding(8.dp))
         }
 
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.widthIn(max = CONTENT_MAX_W).fillMaxSize()) {
             // catch resolved to a different place — confirm before selecting
             pendingMatch?.let { loc ->
                 item {

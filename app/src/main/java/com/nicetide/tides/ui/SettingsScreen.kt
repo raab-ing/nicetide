@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.FlowRow
@@ -54,7 +55,9 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenWidgets: (() -> Unit)? = null,
 ) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = CONTENT_MAX_W).fillMaxWidth()) {
 
         // ---- Appearance studio ------------------------------------------
         StudioHeader("Appearance", "The palette follows you everywhere")
@@ -544,6 +547,7 @@ fun SettingsScreen(
             }
         }
         androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 12.dp))
+        }
     }
 }
 

@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -641,6 +642,8 @@ fun NiceTideApp(
                 }
 
                 if (route in TAB_ROUTES) {
+                    Box(Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center) {
                     FloatingNav(route = route, hasTides = hasTides,
                         onNavigate = { dest ->
                             nav.navigate(dest) {
@@ -648,6 +651,7 @@ fun NiceTideApp(
                                 launchSingleTop = true
                             }
                         })
+                    }
                 }
             }
             }
@@ -1112,6 +1116,7 @@ private fun FloatingNav(route: String?, hasTides: Boolean,
         shape = RoundedCornerShape(28.dp),
         border = glassBorder(),
         modifier = Modifier
+            .widthIn(max = NAV_MAX_W)
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
