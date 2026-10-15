@@ -24,7 +24,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -89,13 +88,6 @@ object DashBitmap {
 
     data class Cell(val label: String, val value: String,
                     val sub: String = "", val accent: Boolean = false)
-
-    /** ARGB bit math — deliberately not android.graphics.Color so the
-     *  field-extraction layer stays unit-testable on the JVM. */
-    private fun withAlpha(color: Int, a: Float): Int {
-        val alpha = ((color ushr 24) * a).toInt().coerceIn(0, 255)
-        return (alpha shl 24) or (color and 0x00FFFFFF)
-    }
 
     private fun compass(deg: Double?) = deg?.let { Format.compass16(it) }
 

@@ -7,13 +7,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -25,11 +30,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
@@ -50,6 +63,107 @@ fun applyModuleOrder(all: List<String>, saved: List<String>): List<String> {
     for (k in saved) if (k in all && seen.add(k)) out += k
     for (k in all) if (seen.add(k)) out += k
     return out
+}
+
+/** Per-screen state for the arrange-mode module drag: which module is
+ *  held, its list offset at grab time, accumulated finger delta, and its
+ *  measured height. One instance per screen; the graphicsLayer on each
+ *  item reads it to keep the held module under the finger. */
+class CardDragState {
+    var key by mutableStateOf<String?>(null)
+    var start by mutableFloatStateOf(0f)
+    var accum by mutableFloatStateOf(0f)
+    var size by mutableIntStateOf(0)
+}
+
+/**
+ * Arrange-mode chrome for one module item: a long-press-drag overlay that
+ * reorders [order] live (plain swipes keep scrolling the page, iOS-style)
+ * plus the minus badge that hides the module. The overlay also stops a
+ * card's inner gestures (map pan, row clicks) from swallowing the drag —
+ * set [overlay] = false for modules whose own children must stay
+ * touchable (the conditions card's stat tiles arrange themselves).
+ */
+@Composable
+fun BoxScope.ModuleEditChrome(
+    moduleKey: String,
+    listState: LazyListState,
+    order: List<String>,
+    onOrderChange: (List<String>) -> Unit,
+    onHide: () -> Unit,
+    drag: CardDragState,
+    haptics: HapticFeedback,
+    overlay: Boolean = true,
+    excludeKeys: Set<String> = setOf("hidden", "attrib"),
+) {
+    if (overlay) Box(Modifier.matchParentSize().pointerInput(moduleKey) {
+        detectDragGesturesAfterLongPress(
+            onDragStart = {
+                val info = listState.layoutInfo.visibleItemsInfo
+                    .firstOrNull { it.key == moduleKey }
+                    ?: return@detectDragGesturesAfterLongPress
+                drag.key = moduleKey
+                drag.size = info.size
+                drag.start = info.offset.toFloat()
+                drag.accum = 0f
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            },
+            onDrag = { change, d ->
+                if (drag.key != moduleKey)
+                    return@detectDragGesturesAfterLongPress
+                change.consume()
+                drag.accum += d.y
+                val center = drag.start + drag.accum + drag.size / 2f
+                val cur = order.indexOf(moduleKey)
+                val target = listState.layoutInfo.visibleItemsInfo
+                    .filter { it.key is String && it.key != moduleKey &&
+                        it.key !in excludeKeys }
+                    .minByOrNull { abs(it.offset + it.size / 2f - center) }
+                if (target != null && cur >= 0) {
+                    val tgt = order.indexOf(target.key as String)
+                    val tMid = target.offset + target.size / 2f
+                    if (tgt >= 0 && tgt != cur &&
+                        ((tgt > cur && center > tMid) ||
+                         (tgt < cur && center < tMid))) {
+                        val nl = order.toMutableList()
+                        nl.removeAt(cur)
+                        nl.add(tgt, moduleKey)
+                        onOrderChange(nl)
+                        haptics.performHapticFeedback(
+                            HapticFeedbackType.TextHandleMove)
+                    }
+                }
+            },
+            onDragEnd = { drag.key = null },
+            onDragCancel = { drag.key = null },
+        )
+    })
+    ModuleMinusBadge(
+        onRemove = {
+            onHide()
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        },
+        modifier = Modifier.align(Alignment.TopStart)
+            .offset((-7).dp, (-7).dp))
+}
+
+/** While a module is held near a viewport edge, keep the page scrolling —
+ *  drag callbacks stop when the finger parks, so auto-scroll runs on a
+ *  frame tick of its own for as long as [drag] holds a key. */
+@Composable
+fun CardDragEdgeScroll(listState: LazyListState, drag: CardDragState) {
+    LaunchedEffect(drag.key) {
+        if (drag.key == null) return@LaunchedEffect
+        while (true) {
+            val vp = listState.layoutInfo
+            val center = drag.start + drag.accum + drag.size / 2f
+            if (center > vp.viewportEndOffset - 160f)
+                listState.scroll { scrollBy(30f) }
+            else if (center < vp.viewportStartOffset + 160f)
+                listState.scroll { scrollBy(-30f) }
+            kotlinx.coroutines.delay(16)
+        }
+    }
 }
 
 /** iOS-style jiggle — a small rotation oscillation with a phase offset per

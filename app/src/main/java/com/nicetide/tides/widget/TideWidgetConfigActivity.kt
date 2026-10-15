@@ -1,6 +1,5 @@
 package com.nicetide.tides.widget
 
-import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Bitmap
@@ -53,7 +52,6 @@ import com.nicetide.tides.ui.Format
 import com.nicetide.tides.ui.theme.NiceTideTheme
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.ZoneId
 
 /**

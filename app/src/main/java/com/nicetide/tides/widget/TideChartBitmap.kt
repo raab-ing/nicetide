@@ -12,16 +12,14 @@ import com.nicetide.tides.data.TideData
 import com.nicetide.tides.data.TideMath
 import com.nicetide.tides.data.TideType
 import com.nicetide.tides.ui.CelestialIcons
+import com.nicetide.tides.ui.Format
 import com.nicetide.tides.ui.theme.TideTokens
 import java.time.Instant
-import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.log10
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
 
 /**
@@ -156,7 +154,7 @@ object TideChartBitmap {
         }
 
         // y ticks — labels drawn inside the chart's left edge
-        val step = niceStep(hSpan / 3)
+        val step = Format.niceStep(hSpan / 3)
         labelPaint.textAlign = Paint.Align.LEFT
         var tv = floor(minH / step) * step
         val topTick = floor(maxH / step) * step
@@ -265,20 +263,4 @@ object TideChartBitmap {
         return bmp
     }
 
-    private fun withAlpha(color: Int, a: Float): Int {
-        val alpha = (Color.alpha(color) * a).toInt().coerceIn(0, 255)
-        return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
-    }
-
-    private fun niceStep(raw: Double): Double {
-        if (raw <= 0) return 1.0
-        val mag = 10.0.pow(floor(log10(raw)))
-        val n = raw / mag
-        return when {
-            n < 1.5 -> 1.0 * mag
-            n < 3.5 -> 2.0 * mag
-            n < 7.5 -> 5.0 * mag
-            else -> 10.0 * mag
-        }
-    }
 }

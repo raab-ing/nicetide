@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,11 +32,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -122,19 +119,14 @@ import com.nicetide.tides.data.TideData
 import com.nicetide.tides.data.TideRepository
 import com.nicetide.tides.data.WeatherGridPoint
 import com.nicetide.tides.data.WeatherReport
-import com.nicetide.tides.ui.theme.TideRadius
-import com.nicetide.tides.ui.theme.TideSpace
 import com.nicetide.tides.ui.theme.TideTokens
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -244,10 +236,7 @@ fun WeatherScreen(
     var cardOrder by remember {
         mutableStateOf(applyModuleOrder(FORECAST_CARDS, repo.forecastCardOrder)) }
     var cardsHidden by remember { mutableStateOf(repo.forecastCardsHidden) }
-    var cardDragKey by remember { mutableStateOf<String?>(null) }
-    var cardDragStart by remember { mutableFloatStateOf(0f) }
-    var cardDragAccum by remember { mutableFloatStateOf(0f) }
-    var cardDragSize by remember { mutableIntStateOf(0) }
+    val cardDrag = remember { CardDragState() }
     var listWinY by remember { mutableFloatStateOf(0f) }
     var listWinH by remember { mutableFloatStateOf(0f) }
 
@@ -278,21 +267,7 @@ fun WeatherScreen(
         }
     }
 
-    // While a module is held near a viewport edge, keep the page
-    // scrolling — drag callbacks stop when the finger parks, so the
-    // auto-scroll has to live on a frame tick of its own.
-    LaunchedEffect(cardDragKey) {
-        if (cardDragKey == null) return@LaunchedEffect
-        while (true) {
-            val vp = listState.layoutInfo
-            val center = cardDragStart + cardDragAccum + cardDragSize / 2f
-            if (center > vp.viewportEndOffset - 160f)
-                listState.scroll { scrollBy(30f) }
-            else if (center < vp.viewportStartOffset + 160f)
-                listState.scroll { scrollBy(-30f) }
-            kotlinx.coroutines.delay(16)
-        }
-    }
+    CardDragEdgeScroll(listState, cardDrag)
 
     Box(modifier.fillMaxSize()) {
     LazyColumn(
@@ -309,13 +284,13 @@ fun WeatherScreen(
             Box(
                 Modifier
                     .animateItem()
-                    .zIndex(if (cardDragKey == key) 1f else 0f)
+                    .zIndex(if (cardDrag.key == key) 1f else 0f)
                     .graphicsLayer {
-                        if (key == cardDragKey) {
+                        if (key == cardDrag.key) {
                             val info = listState.layoutInfo.visibleItemsInfo
                                 .firstOrNull { it.key == key }
                             if (info != null) translationY =
-                                cardDragStart + cardDragAccum - info.offset
+                                cardDrag.start + cardDrag.accum - info.offset
                         }
                     }
                     .jiggle(editMode, key.hashCode())
@@ -390,75 +365,24 @@ fun WeatherScreen(
                         }
                 }
                 if (editMode) {
-                    // Long-press claims a module for reordering — plain
-                    // swipes must keep scrolling the page (iOS-style).
-                    // The overlay also stops inner gestures (the map)
-                    // from swallowing the drag. The stats card is exempt:
-                    // its own tiles are the arrangeable unit inside.
-                    if (key != "stats") Box(Modifier.matchParentSize()
-                        .pointerInput(key) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = {
-                                val info = listState.layoutInfo
-                                    .visibleItemsInfo
-                                    .firstOrNull { it.key == key }
-                                    ?: return@detectDragGesturesAfterLongPress
-                                cardDragKey = key
-                                cardDragSize = info.size
-                                cardDragStart = info.offset.toFloat()
-                                cardDragAccum = 0f
-                                haptics.performHapticFeedback(
-                                    HapticFeedbackType.LongPress)
-                            },
-                            onDrag = { change, d ->
-                                if (cardDragKey != key)
-                                    return@detectDragGesturesAfterLongPress
-                                change.consume()
-                                cardDragAccum += d.y
-                                val center = cardDragStart + cardDragAccum +
-                                    cardDragSize / 2f
-                                val cur = cardOrder.indexOf(key)
-                                val target = listState.layoutInfo
-                                    .visibleItemsInfo
-                                    .filter {
-                                        it.key is String &&
-                                            it.key != key &&
-                                            it.key != "attrib" &&
-                                            it.key != "hidden" }
-                                    .minByOrNull {
-                                        abs(it.offset + it.size / 2f - center) }
-                                if (target != null && cur >= 0) {
-                                    val tgt = cardOrder.indexOf(
-                                        target.key as String)
-                                    val tMid = target.offset +
-                                        target.size / 2f
-                                    if (tgt >= 0 && tgt != cur &&
-                                        ((tgt > cur && center > tMid) ||
-                                         (tgt < cur && center < tMid))) {
-                                        val nl = cardOrder.toMutableList()
-                                        nl.removeAt(cur)
-                                        nl.add(tgt, key)
-                                        cardOrder = nl
-                                        repo.forecastCardOrder = nl
-                                        haptics.performHapticFeedback(
-                                            HapticFeedbackType.TextHandleMove)
-                                    }
-                                }
-                            },
-                            onDragEnd = { cardDragKey = null },
-                            onDragCancel = { cardDragKey = null },
-                        )
-                    })
-                    ModuleMinusBadge(
-                        onRemove = {
+                    // The stats card opts out of the overlay — its own
+                    // tiles are the arrangeable unit inside.
+                    ModuleEditChrome(
+                        moduleKey = key,
+                        listState = listState,
+                        order = cardOrder,
+                        onOrderChange = { nl ->
+                            cardOrder = nl
+                            repo.forecastCardOrder = nl
+                        },
+                        onHide = {
                             val nh = cardsHidden + key
                             cardsHidden = nh
                             repo.forecastCardsHidden = nh
-                            haptics.performHapticFeedback(
-                                HapticFeedbackType.LongPress)
                         },
-                        modifier = Modifier.align(Alignment.TopStart)
-                            .offset((-7).dp, (-7).dp))
+                        drag = cardDrag,
+                        haptics = haptics,
+                        overlay = key != "stats")
                 }
             }
         }

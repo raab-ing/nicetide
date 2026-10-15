@@ -61,6 +61,8 @@ object TideAlerts {
         kinds: String,
         /** HIGH events below this height (meters) don't alert; null = no floor. */
         minHighMeters: Double? = null,
+        /** LOW events above this height (meters) don't alert; null = no cap. */
+        maxLowMeters: Double? = null,
     ): TideEvent? {
         val want = when (kinds) {
             "high" -> setOf(TideType.HIGH)
@@ -72,6 +74,8 @@ object TideAlerts {
             .filter { it.epochMillis - now <= leadMillis }
             .filter { minHighMeters == null || it.type == TideType.LOW ||
                 it.heightMeters >= minHighMeters }
+            .filter { maxLowMeters == null || it.type == TideType.HIGH ||
+                it.heightMeters <= maxLowMeters }
             .minByOrNull { it.epochMillis }
     }
 
@@ -85,13 +89,20 @@ object TideAlerts {
         val now = System.currentTimeMillis()
         val offset = Format.displayOffset(data, repo.timeZone)
         // "exceptional only" overrides the manual floor with the 90th
-        // percentile of upcoming highs (top ~10% = spring/king tides)
-        val minHigh: Double? = if (repo.alertsExceptional)
-            TideMath.exceptionalHighThreshold(data.allEvents)
-        else repo.alertsMinHighM.takeIf { it > 0 }?.toDouble()
+        // percentile of upcoming highs (top ~10% = spring/king tides) and
+        // the mirror 10th-percentile cap on lows (minus tides)
+        val minHigh: Double?
+        val maxLow: Double?
+        if (repo.alertsExceptional) {
+            minHigh = TideMath.exceptionalHighThreshold(data.allEvents)
+            maxLow = TideMath.exceptionalLowThreshold(data.allEvents)
+        } else {
+            minHigh = repo.alertsMinHighM.takeIf { it > 0 }?.toDouble()
+            maxLow = null
+        }
         val ev = nextAlertEvent(
             data.allEvents, now, repo.alertsLeadMin * 60_000L, repo.alertsKinds,
-            minHigh)
+            minHigh, maxLow)
         if (ev != null && repo.alertLastEvent != ev.epochMillis) {
             val kind = if (ev.type == TideType.HIGH) "High" else "Low"
             val title = if (ev.epochMillis > now)

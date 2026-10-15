@@ -10,10 +10,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -34,7 +31,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,7 +60,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -100,12 +95,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.nicetide.tides.data.TideData
 import com.nicetide.tides.data.YearSeries
-import com.nicetide.tides.data.TideMath
-import com.nicetide.tides.data.TideType
 import com.nicetide.tides.notify.TideAlerts
 import com.nicetide.tides.ui.theme.NiceTideTheme
 import com.nicetide.tides.ui.theme.TideRadius
-import com.nicetide.tides.ui.theme.TideSpace
 import com.nicetide.tides.ui.theme.TideTokens
 import com.nicetide.tides.ui.theme.gradientStops
 import com.nicetide.tides.widget.WidgetUpdateWorker
@@ -688,7 +680,7 @@ private fun AppHeader(
                             Format.displayOffset(d, state.timeZone),
                             state.timeFormat),
                         region.takeIf { it.isNotEmpty() },
-                        (if (stale) "Offline · updated " else "Updated ") + relTime(d.fetchedAt),
+                        (if (stale) "Offline · updated " else "Updated ") + Format.relTime(d.fetchedAt),
                         // provenance — only worth showing when a fallback served
                         // the data, or when heights are model-synthesized
                         when {
@@ -857,7 +849,7 @@ private fun StaleBanner(state: TideViewModel.UiState, onRetry: () -> Unit) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "$error — showing data from ${relTime(data!!.fetchedAt)}. Tap to retry",
+                    "$error — showing data from ${Format.relTime(data!!.fetchedAt)}. Tap to retry",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -1177,11 +1169,3 @@ private fun FloatingNav(route: String?, hasTides: Boolean,
     }
 }
 
-private fun relTime(t: Long): String {
-    val mins = (System.currentTimeMillis() - t) / 60_000
-    return when {
-        mins < 1 -> "just now"
-        mins < 60 -> "${mins}m ago"
-        else -> "${mins / 60}h ${mins % 60}m ago"
-    }
-}

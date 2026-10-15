@@ -4,13 +4,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import com.nicetide.tides.data.TideData
 import com.nicetide.tides.data.TideMath
 import com.nicetide.tides.data.TideType
 import java.time.Instant
-import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -159,7 +157,4 @@ object TideClockBitmap {
         }
         return bmp
     }
-
-    private fun withAlpha(color: Int, a: Float): Int =
-        Color.argb((a * 255).roundToInt(), Color.red(color), Color.green(color), Color.blue(color))
 }

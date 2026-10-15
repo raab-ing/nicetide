@@ -1,6 +1,5 @@
 package com.nicetide.tides.data
 
-import android.content.Context
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -8,7 +7,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -16,7 +14,6 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.pow
@@ -124,14 +121,9 @@ object NoaaCoOps {
                 ) parseStations(json, file.readText()) else null
             }.getOrNull()
             val idx = fromDisk ?: run {
-                val req = Request.Builder()
-                    .url("$BASE/mdapi/prod/webapi/stations.json?type=$type")
-                    .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-                val body = runCatching {
-                    http.newCall(req).execute().use { r ->
-                        if (r.isSuccessful) r.body?.string() else null
-                    }
-                }.getOrNull() ?: return null
+                val body = fetchText(http,
+                    "$BASE/mdapi/prod/webapi/stations.json?type=$type")
+                    ?: return null
                 runCatching { file.writeText(body) }
                 parseStations(json, body)
             } ?: return null
@@ -205,12 +197,7 @@ object NoaaCoOps {
         val url = "$BASE/api/prod/datagetter?begin_date=$begin&end_date=$end" +
             "&station=${station.id}&product=predictions&datum=MLLW" +
             "&units=metric&time_zone=gmt&interval=hilo&format=json"
-        val req = Request.Builder().url(url)
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val root = json.parseToJsonElement(
-                resp.body?.string() ?: return null).jsonObject
+        val root = fetchJsonObject(http, json, url) ?: return null
             val zone = zoneIdFor(station.state, station.lon)
             val events = root["predictions"]?.jsonArray?.mapNotNull { el ->
                 val o = el.jsonObject
@@ -231,7 +218,6 @@ object NoaaCoOps {
             }?.sortedBy { it.epochMillis } ?: return null
             if (events.size < 4) return null
             Result(events, station, zone, distanceKm)
-        }
     }.getOrNull()
 
     /** Assemble a [TideData] — sun/moon synthesized like the other
@@ -254,18 +240,12 @@ object NoaaCoOps {
     fun latestObservation(
         http: OkHttpClient, json: Json, stationId: String, product: String,
     ): Double? = runCatching {
-        val req = Request.Builder()
-            .url("$BASE/api/prod/datagetter?date=latest&station=$stationId" +
+        fetchJsonObject(http, json,
+            "$BASE/api/prod/datagetter?date=latest&station=$stationId" +
                 "&product=$product&units=metric&format=json")
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@runCatching null
-            json.parseToJsonElement(
-                resp.body?.string() ?: return@runCatching null)
-                .jsonObject["data"]?.jsonArray?.firstOrNull()
-                ?.jsonObject?.get("v")?.jsonPrimitive?.contentOrNull
-                ?.toDoubleOrNull()
-        }
+            ?.get("data")?.jsonArray?.firstOrNull()
+            ?.jsonObject?.get("v")?.jsonPrimitive?.contentOrNull
+            ?.toDoubleOrNull()
     }.getOrNull()
 
     /**
@@ -276,26 +256,20 @@ object NoaaCoOps {
     fun latestWaterLevel(
         http: OkHttpClient, json: Json, stationId: String,
     ): Pair<Double, Long>? = runCatching {
-        val req = Request.Builder()
-            .url("$BASE/api/prod/datagetter?date=latest&station=$stationId" +
+        val o = fetchJsonObject(http, json,
+            "$BASE/api/prod/datagetter?date=latest&station=$stationId" +
                 "&product=water_level&datum=MLLW&units=metric" +
                 "&time_zone=gmt&format=json")
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@runCatching null
-            val o = json.parseToJsonElement(
-                resp.body?.string() ?: return@runCatching null)
-                .jsonObject["data"]?.jsonArray?.firstOrNull()?.jsonObject
-                ?: return@runCatching null
-            val v = o["v"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
-                ?: return@runCatching null
-            val t = runCatching {
-                LocalDateTime.parse(
-                    o["t"]!!.jsonPrimitive.content.replace(' ', 'T'))
-                    .toInstant(ZoneOffset.UTC).toEpochMilli()
-            }.getOrDefault(0L)
-            v to t
-        }
+            ?.get("data")?.jsonArray?.firstOrNull()?.jsonObject
+            ?: return@runCatching null
+        val v = o["v"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+            ?: return@runCatching null
+        val t = runCatching {
+            LocalDateTime.parse(
+                o["t"]!!.jsonPrimitive.content.replace(' ', 'T'))
+                .toInstant(ZoneOffset.UTC).toEpochMilli()
+        }.getOrDefault(0L)
+        v to t
     }.getOrNull()
 
     /**
@@ -311,30 +285,24 @@ object NoaaCoOps {
         // (GMT) are the reliable window: today + the day before
         val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd")
         val today = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
-        val req = Request.Builder()
-            .url("$BASE/api/prod/datagetter?" +
+        val arr = fetchJsonObject(http, json,
+            "$BASE/api/prod/datagetter?" +
                 "begin_date=${today.minusDays(days.toLong() - 1).format(fmt)}" +
                 "&end_date=${today.format(fmt)}" +
                 "&station=$stationId&product=water_level&datum=MLLW" +
                 "&units=metric&time_zone=gmt&interval=h&format=json")
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@runCatching null
-            val arr = json.parseToJsonElement(
-                resp.body?.string() ?: return@runCatching null)
-                .jsonObject["data"]?.jsonArray ?: return@runCatching null
-            arr.mapNotNull { el ->
-                val o = el.jsonObject
-                val v = o["v"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
-                    ?: return@mapNotNull null
-                val t = runCatching {
-                    LocalDateTime.parse(
-                        o["t"]!!.jsonPrimitive.content.replace(' ', 'T'))
-                        .toInstant(ZoneOffset.UTC).toEpochMilli()
-                }.getOrNull() ?: return@mapNotNull null
-                t to v
-            }.sortedBy { it.first }
-        }
+            ?.get("data")?.jsonArray ?: return@runCatching null
+        arr.mapNotNull { el ->
+            val o = el.jsonObject
+            val v = o["v"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+                ?: return@mapNotNull null
+            val t = runCatching {
+                LocalDateTime.parse(
+                    o["t"]!!.jsonPrimitive.content.replace(' ', 'T'))
+                    .toInstant(ZoneOffset.UTC).toEpochMilli()
+            }.getOrNull() ?: return@mapNotNull null
+            t to v
+        }.sortedBy { it.first }
     }.getOrNull()?.takeIf { it.isNotEmpty() }
 }
 
@@ -409,14 +377,9 @@ object UkhoAdmiralty {
                 ) parse(json, file.readText()) else null
             }.getOrNull()
             val idx = fromDisk ?: run {
-                val req = Request.Builder().url("$BASE/Stations")
-                    .header("Ocp-Apim-Subscription-Key", key)
-                    .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-                val body = runCatching {
-                    http.newCall(req).execute().use { r ->
-                        if (r.isSuccessful) r.body?.string() else null
-                    }
-                }.getOrNull() ?: return null
+                val body = fetchText(http, "$BASE/Stations",
+                    headers = arrayOf("Ocp-Apim-Subscription-Key" to key))
+                    ?: return null
                 runCatching { file.writeText(body) }
                 parse(json, body)
             } ?: return null
@@ -457,14 +420,11 @@ object UkhoAdmiralty {
         http: OkHttpClient, json: Json,
         stationId: String, key: String, days: Int = 7,
     ): List<TideEvent>? = runCatching {
-        val req = Request.Builder()
-            .url("$BASE/Stations/$stationId/TidalEvents?duration=$days")
-            .header("Ocp-Apim-Subscription-Key", key)
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            json.parseToJsonElement(
-                resp.body?.string() ?: return null).jsonArray
+        val body = fetchText(http,
+            "$BASE/Stations/$stationId/TidalEvents?duration=$days",
+            headers = arrayOf("Ocp-Apim-Subscription-Key" to key))
+            ?: return null
+        json.parseToJsonElement(body).jsonArray
                 .mapNotNull { el ->
                     val o = el.jsonObject
                     val type = when (
@@ -484,6 +444,5 @@ object UkhoAdmiralty {
                         ?: return@mapNotNull null
                     TideEvent(type, t, h)
                 }.sortedBy { it.epochMillis }.takeIf { it.size >= 4 }
-        }
     }.getOrNull()
 }

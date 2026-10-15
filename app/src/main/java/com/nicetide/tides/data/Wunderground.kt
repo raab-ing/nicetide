@@ -8,7 +8,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * Weather Underground personal-weather-station network (api.weather.com) —
@@ -52,14 +51,9 @@ object Wunderground {
     ): List<PwsStation> = runCatching {
         val url = "$BASE/v3/location/near?geocode=$lat,$lon" +
             "&product=pws&format=json&apiKey=$key"
-        val req = Request.Builder().url(url)
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            val loc = json.parseToJsonElement(
-                resp.body?.string() ?: return emptyList())
-                .jsonObject["location"]?.jsonObject ?: return emptyList()
-            val ids = loc["stationId"]?.jsonArray ?: return emptyList()
+        val loc = fetchJsonObject(http, json, url)
+            ?.get("location")?.jsonObject ?: return emptyList()
+        val ids = loc["stationId"]?.jsonArray ?: return emptyList()
             val names = loc["stationName"]?.jsonArray
             val lats = loc["latitude"]?.jsonArray
             val lons = loc["longitude"]?.jsonArray
@@ -84,7 +78,6 @@ object Wunderground {
                         ?.times(1000),
                 )
             }
-        }
     }.getOrDefault(emptyList())
 
     /** Current observation block for one station. */
@@ -93,16 +86,10 @@ object Wunderground {
     ): PwsObs? = runCatching {
         val url = "$BASE/v2/pws/observations/current?stationId=$stationId" +
             "&format=json&units=m&apiKey=$key"
-        val req = Request.Builder().url(url)
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val obs = json.parseToJsonElement(
-                resp.body?.string() ?: return null)
-                .jsonObject["observations"]?.jsonArray
-                ?.firstOrNull()?.jsonObject ?: return null
-            parseObs(obs)
-        }
+        val obs = fetchJsonObject(http, json, url)
+            ?.get("observations")?.jsonArray
+            ?.firstOrNull()?.jsonObject ?: return null
+        parseObs(obs)
     }.getOrNull()
 
     /** ~24 h of sub-hourly samples — feeds the detail sheet sparkline. */
@@ -111,18 +98,12 @@ object Wunderground {
     ): List<PwsObs> = runCatching {
         val url = "$BASE/v2/pws/observations/all/1day?stationId=$stationId" +
             "&format=json&units=m&apiKey=$key"
-        val req = Request.Builder().url(url)
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            json.parseToJsonElement(
-                resp.body?.string() ?: return emptyList())
-                .jsonObject["observations"]?.jsonArray
-                ?.mapNotNull { el ->
-                    runCatching { parseObs(el.jsonObject) }.getOrNull()
-                }
-                ?.sortedBy { it.epochMillis } ?: emptyList()
-        }
+        fetchJsonObject(http, json, url)
+            ?.get("observations")?.jsonArray
+            ?.mapNotNull { el ->
+                runCatching { parseObs(el.jsonObject) }.getOrNull()
+            }
+            ?.sortedBy { it.epochMillis } ?: emptyList()
     }.getOrDefault(emptyList())
 
     /**
@@ -204,18 +185,12 @@ object Wunderground {
     private fun fetchSummaries(
         http: OkHttpClient, json: Json, key: String, url: String,
     ): List<PwsDay> = runCatching {
-        val req = Request.Builder().url(url)
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            json.parseToJsonElement(
-                resp.body?.string() ?: return emptyList())
-                .jsonObject["observations"]?.jsonArray
-                ?.mapNotNull { el ->
-                    runCatching { parseSummary(el.jsonObject) }.getOrNull()
-                }
-                ?.sortedBy { it.epochMillis } ?: emptyList()
-        }
+        fetchJsonObject(http, json, url)
+            ?.get("observations")?.jsonArray
+            ?.mapNotNull { el ->
+                runCatching { parseSummary(el.jsonObject) }.getOrNull()
+            }
+            ?.sortedBy { it.epochMillis } ?: emptyList()
     }.getOrDefault(emptyList())
 
     private fun parseSummary(o: kotlinx.serialization.json.JsonObject): PwsDay? {

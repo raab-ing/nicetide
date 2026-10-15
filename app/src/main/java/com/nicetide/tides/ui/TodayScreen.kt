@@ -1,7 +1,6 @@
 package com.nicetide.tides.ui
 
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -44,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,10 +60,8 @@ import com.nicetide.tides.data.TideData
 import com.nicetide.tides.data.TideMath
 import com.nicetide.tides.data.TideType
 import com.nicetide.tides.ui.theme.TideRadius
-import com.nicetide.tides.ui.theme.TideSpace
 import com.nicetide.tides.ui.theme.TideTokens
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.ZoneId
 import kotlinx.coroutines.launch
 

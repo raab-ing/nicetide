@@ -38,7 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import com.nicetide.tides.data.DayTides
 import com.nicetide.tides.ui.theme.LocalTidePalette
 import com.nicetide.tides.ui.theme.TideRadius
-import com.nicetide.tides.ui.theme.TideSpace
 import com.nicetide.tides.data.TideData
 import com.nicetide.tides.data.TideEvent
 import com.nicetide.tides.data.TideMath
@@ -46,7 +45,6 @@ import com.nicetide.tides.data.TideType
 import com.nicetide.tides.data.WeatherPeriod
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
