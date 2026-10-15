@@ -176,6 +176,7 @@ class DashQuakeWidget : DashWidget("quake")
 class DashTableWidget : DashWidget("table")
 class DashCountdownWidget : DashWidget("countdown")
 class DashForecastWidget : DashWidget("forecast")
+class DashWeekWidget : DashWidget("week")
 class DashChartVarWidget : DashWidget("chartvar")
 class DashAstroWidget : DashWidget("astro")
 class DashMoonCalWidget : DashWidget("mooncal")
@@ -207,6 +208,7 @@ class DashQuakeReceiver : DashReceiver(DashQuakeWidget())
 class DashTableReceiver : DashReceiver(DashTableWidget())
 class DashCountdownReceiver : DashReceiver(DashCountdownWidget())
 class DashForecastReceiver : DashReceiver(DashForecastWidget())
+class DashWeekReceiver : DashReceiver(DashWeekWidget())
 class DashChartVarReceiver : DashReceiver(DashChartVarWidget())
 class DashAstroReceiver : DashReceiver(DashAstroWidget())
 class DashMoonCalReceiver : DashReceiver(DashMoonCalWidget())
@@ -231,6 +233,7 @@ internal val DASH_WIDGET_CLASSES: List<Pair<Class<out GlanceAppWidget>, String>>
         DashTableWidget::class.java to "table",
         DashCountdownWidget::class.java to "countdown",
         DashForecastWidget::class.java to "forecast",
+        DashWeekWidget::class.java to "week",
         DashChartVarWidget::class.java to "chartvar",
         DashAstroWidget::class.java to "astro",
         DashMoonCalWidget::class.java to "mooncal",
@@ -256,6 +259,7 @@ internal val TEMPLATE_ROUTES: Map<String, String> = mapOf(
     "rain" to "weather",
     "quake" to "weather",
     "forecast" to "weather",
+    "week" to "weather",
     "chartvar" to "weather",
     "env" to "weather",
     "custom" to "weather",
@@ -275,6 +279,7 @@ internal val DASH_TEMPLATES: Map<String, String> = linkedMapOf(
     "DashTableReceiver" to "table",
     "DashCountdownReceiver" to "countdown",
     "DashForecastReceiver" to "forecast",
+    "DashWeekReceiver" to "week",
     "DashChartVarReceiver" to "chartvar",
     "DashAstroReceiver" to "astro",
     "DashMoonCalReceiver" to "mooncal",

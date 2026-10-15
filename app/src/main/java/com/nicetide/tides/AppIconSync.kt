@@ -41,6 +41,7 @@ object AppIconSync {
     @Volatile private var resumed: Activity? = null
     @Volatile private var foregroundAlias: String? = null
     private var lastResolved: String? = null
+    private var appRef: Application? = null
     private val deferred = mutableSetOf<ComponentName>()
     private var hooksInstalled = false
 
@@ -55,15 +56,28 @@ object AppIconSync {
             else -> "midnight"
         }
         installHooks(context.applicationContext as? Application)
+        appRef = context.applicationContext as? Application
         runPass(context.packageManager, context.packageName)
     }
+
+    /** The component this task runs under — alias-launched tasks record
+     *  themselves under the alias name. Live-resume wins; appTasks covers
+     *  the window before the lifecycle hooks see the first resume. */
+    private fun taskAlias(pkg: String): String? =
+        foregroundAlias ?: runCatching {
+            val am = (resumed?.application ?: appRef)
+                ?.getSystemService(Activity.ACTIVITY_SERVICE)
+                    as? android.app.ActivityManager
+            am?.appTasks?.firstOrNull()?.taskInfo?.topActivity?.className
+                ?.takeIf { it.startsWith("$pkg.Alias") }
+        }.getOrNull()
 
     /** Enables the resolved alias and disables the rest — except the alias
      *  hosting the foreground task, and except everything while the task's
      *  component is still unknown (nothing resumed yet). */
     private fun runPass(pm: PackageManager, pkg: String) {
         val resolved = lastResolved ?: return
-        val running = foregroundAlias
+        val running = taskAlias(pkg)
         for ((id, name) in ALIAS) {
             val comp = ComponentName(pkg, pkg + name)
             if (id == resolved) {
@@ -90,10 +104,20 @@ object AppIconSync {
     }
 
     private fun flush(pm: PackageManager) {
+        // the only component we must not kill is the one on screen right
+        // now — anything else deferred (task's stopped activity, cold-
+        // start unknowns) retires here. The old gate "resumed == null"
+        // missed entirely once a second activity (the widget config
+        // screen) held resume while MainActivity stopped — stale aliases
+        // stayed enabled forever and stacked up as extra launcher icons
+        val keep = resumed?.componentName?.className
+            ?.takeIf { it.contains(".Alias") }
         val it = deferred.iterator()
         while (it.hasNext()) {
+            val c = it.next()
+            if (c.className == keep) continue
             runCatching {
-                pm.setComponentEnabledSetting(it.next(),
+                pm.setComponentEnabledSetting(c,
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                     PackageManager.DONT_KILL_APP)
             }
@@ -121,9 +145,10 @@ object AppIconSync {
                         if (resumed === a) resumed = null
                     }
                     override fun onActivityStopped(a: Activity) {
-                        // nothing resumed → the task is off-screen; safe to
-                        // retire aliases without visible teardown
-                        if (resumed == null && deferred.isNotEmpty())
+                        // a stopped activity's alias is off-screen — safe
+                        // to retire deferred aliases except whichever one
+                        // still owns the *visible* activity
+                        if (deferred.isNotEmpty())
                             flush(a.packageManager)
                     }
                     override fun onActivityCreated(

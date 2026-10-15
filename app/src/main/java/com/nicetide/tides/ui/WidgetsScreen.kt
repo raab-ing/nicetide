@@ -395,6 +395,8 @@ private fun WidgetPickerDialog(onDismiss: () -> Unit) {
         "Forecasts & charts" to listOf(
             Triple("Hourly forecast", "The next hours of a variable you choose",
                 com.nicetide.tides.widget.DashForecastReceiver::class.java),
+            Triple("6-day outlook", "Week ahead — condition, high, and low",
+                com.nicetide.tides.widget.DashWeekReceiver::class.java),
             Triple("Forecast chart", "A variable chart you configure",
                 com.nicetide.tides.widget.DashChartVarReceiver::class.java),
         ),

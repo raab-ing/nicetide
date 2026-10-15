@@ -87,6 +87,8 @@ data class DailyWeather(
     val hiC: Double?, val loC: Double?,
     val precipMm: Double?, val precipProbPct: Int?,
     val windMaxKmh: Double?, val uvMax: Double?,
+    /** WMO weather code — 0 clear … 95+ thunder — drives condition icons. */
+    val code: Int? = null,
 )
 
 /** One marine-outlook day — swell/wave maxima from the marine daily block. */
@@ -116,7 +118,7 @@ object OpenMeteo {
                 "&hourly=temperature_2m,wind_speed_10m,wind_direction_10m," +
                 "cloud_cover,uv_index,dew_point_2m,visibility," +
                 "precipitation_probability,relative_humidity_2m" +
-                "&daily=temperature_2m_max,temperature_2m_min," +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min," +
                 "precipitation_sum,precipitation_probability_max," +
                 "wind_speed_10m_max,uv_index_max" +
                 "&forecast_days=8&timezone=GMT&wind_speed_unit=kmh")
@@ -204,6 +206,7 @@ object OpenMeteo {
                             ?.toInt(),
                         windMaxKmh = num("wind_speed_10m_max", i),
                         uvMax = num("uv_index_max", i),
+                        code = num("weather_code", i)?.toInt(),
                     )
                 }
             }.getOrDefault(emptyList())
