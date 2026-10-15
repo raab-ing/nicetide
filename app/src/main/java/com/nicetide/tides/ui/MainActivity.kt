@@ -931,15 +931,39 @@ private val LOADING_LINES = listOf(
     "Running diagnostics on the giant puddle…",
     "Checking whether the sea breeze has a valid driver's license…",
     "Aligning the planets, bribing the crabs, and refreshing the API…",
+    "Asking the ocean to stop freelancing and follow the schedule…",
+    "The crabs have unionized. Negotiating access to the tide data…",
+    "Checking if the wind is being controlled by a guy with a leaf blower…",
+    "Downloading the ocean one suspicious splash at a time…",
+    "Mother Nature has left us on read…",
+    "Trying to determine why the water is doing water things…",
+    "Our forecast is currently arguing with a wet sock…",
+    "Calling customer support for the Pacific. Estimated wait: 4 billion years…",
+    "The tide is acting weird. Have you tried turning the Moon off and on again?",
+    "Asking a shrimp to explain atmospheric pressure…",
+    "Checking if the clouds are gathering for a staff meeting or a thunderstorm…",
+    "The ocean has entered its villain era…",
+    "Calculating whether that wave is coming to say hello or end your whole career…",
+    "Our weather intern is outside licking the wind…",
+    "Waiting for the atmosphere to finish its software update…",
+    "The Moon said, \"Trust me, bro.\" We're verifying…",
+    "Cross-checking the forecast with a very suspicious seagull…",
+    "Trying to calculate the tide without making the ocean feel judged…",
+    "The wind has submitted another strongly worded complaint…",
+    "Please remain calm. The water is doing a thing…",
+    "Checking if the Gulf is full of water or just commitment issues…",
+    "Our algorithms are currently wet and confused…",
+    "Asking the horizon for a second opinion…",
+    "Forecasting chaos with unnecessarily expensive mathematics…",
+    "The clouds are buffering in 144p…",
+    "Looking for the off switch on this giant bathtub…",
+    "The tide is late. Again. Absolutely no accountability…",
+    "Calculating the precise moment your plans become maritime incidents…",
+    "Our data buoy is floating around pretending to be productive…",
+    "Consulting the ancient prophecy of \"It's probably windy\"…",
 )
 
-/** All jokes, day-seeded shuffled — the order stays stable within a day and
- *  reshuffles tomorrow. Element 0 ("Reading the water…") is the lead line,
- *  not part of the joke rotation. */
-private fun dailyQuips(): List<String> {
-    val daySeed = System.currentTimeMillis() / 86_400_000L
-    return LOADING_LINES.drop(1).shuffled(java.util.Random(daySeed))
-}
+/** Joke pool for the loader — each rotation draws a fresh random line. */
 
 @Composable
 private fun LoadingOrError(state: TideViewModel.UiState, onRetry: (() -> Unit)? = null) {
@@ -977,25 +1001,24 @@ private fun LoadingOrError(state: TideViewModel.UiState, onRetry: (() -> Unit)? 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 WaterlineLoader()
                 Spacer(Modifier.height(10.dp))
-                // rotating quips — each load starts at a random joke
-                // instead of always "Reading the water…" (loads under 3 s
-                // never advanced past index 0); reduced motion gets a
-                // single random line instead of the crossfade rotation
+                // rotating quips — every rotation picks a fresh random
+                // line (not a fixed shuffle walked in order), rerolling
+                // an immediate repeat; reduced motion gets one random
+                // line instead of the crossfade rotation
                 val ambient = motionEnabled()
-                val pool = androidx.compose.runtime.remember {
-                    listOf(LOADING_LINES.first()) + dailyQuips() }
                 var lineIdx by androidx.compose.runtime.remember {
                     androidx.compose.runtime.mutableIntStateOf(
-                        pool.indices.random()) }
+                        LOADING_LINES.indices.random()) }
                 androidx.compose.runtime.LaunchedEffect(ambient) {
-                    if (!ambient) {
-                        lineIdx = pool.indices.random()
-                    } else while (true) {
+                    while (ambient) {
                         kotlinx.coroutines.delay(3000)
-                        lineIdx++
+                        var next = LOADING_LINES.indices.random()
+                        while (next == lineIdx)
+                            next = LOADING_LINES.indices.random()
+                        lineIdx = next
                     }
                 }
-                val line = pool[lineIdx % pool.size]
+                val line = LOADING_LINES[lineIdx]
                 if (ambient) {
                     androidx.compose.animation.AnimatedContent(
                         targetState = line,
