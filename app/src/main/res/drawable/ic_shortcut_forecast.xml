@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- sun disc + rays over a waterline — the forecast tab -->
+    <path
+        android:fillColor="#3AD6B4"
+        android:pathData="M24,14 m-8,0 a8,8 0 1,1 16,0 a8,8 0 1,1 -16,0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EAF2F7"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M8,26 h6 M34,26 h6 M24,38 v-5 M12,36 l4,-3 M36,36 l-4,-3" />
+</vector>

@@ -127,6 +127,9 @@ class MainActivity : ComponentActivity() {
         // refresh/alerts worker runs even with no widgets placed
         WidgetUpdateWorker.schedule(this)
         TideAlerts.ensureChannel(this)
+        // long-press launcher shortcuts — Today / Charts / Forecast quick
+        // actions riding the same EXTRA_ROUTE deep links the widgets use
+        com.nicetide.tides.AppShortcuts.install(this)
         pendingLocation.value = intent?.getStringExtra(
             com.nicetide.tides.widget.EXTRA_LOCATION_SLUG)
         pendingRoute.value = intent?.getStringExtra(
