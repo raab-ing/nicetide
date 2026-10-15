@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NiceTide Widget Designer</title>
+<style>
+  :root { --bg:#12100f; --panel:#1e1a18; --line:#3a3230; --fg:#f0e6e0; --dim:#a89a92; --acc:#ff9e6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:13px/1.4 "Segoe UI",system-ui,sans-serif; display:flex; min-height:100vh; }
+  #stage { flex:1; padding:12px 12px 0; display:flex; flex-direction:column; gap:8px; min-width:0; }
+  #cvwrap { flex:1; width:100%; min-height:0; overflow:hidden; border-radius:14px; background:#0b0a09; position:relative; box-shadow:inset 0 0 0 1px var(--line); }
+  #cv { display:block; border-radius:14px; cursor:grab; transform-origin:0 0; touch-action:none; box-shadow:0 8px 40px #000a; }
+  #zoomlvl { position:absolute; right:10px; bottom:8px; font:11px monospace; color:var(--dim); background:#0009; padding:2px 7px; border-radius:5px; cursor:pointer; user-select:none; }
+  #status { position:absolute; left:10px; bottom:8px; max-width:calc(100% - 80px); font-size:11px; color:var(--dim); background:#0009; padding:3px 8px; border-radius:5px; pointer-events:none; }
+  #panel { width:400px; flex:0 0 400px; background:var(--panel); border-left:1px solid var(--line); padding:12px; overflow-y:auto; max-height:100vh; scrollbar-gutter:stable; }
+  fieldset { border:1px solid var(--line); border-radius:8px; margin:0 0 10px; padding:8px 10px 10px; }
+  legend { color:var(--acc); font-weight:600; padding:0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+  .row { display:flex; align-items:center; gap:8px; margin:5px 0; }
+  .row label { flex:1; color:var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row input[type=range] { flex:1.4; accent-color:var(--acc); }
+  .row input[type=number], .row select { width:64px; background:#0e0c0b; color:var(--fg); border:1px solid var(--line); border-radius:5px; padding:2px 4px; }
+  .row input[type=color] { width:40px; height:22px; border:none; background:none; padding:0; }
+  .row input[type=checkbox] { accent-color:var(--acc); }
+  .val { width:54px; text-align:right; color:var(--dim); font-variant-numeric:tabular-nums; }
+  input[type=number].val { background:#0e0c0b; color:var(--fg); border:1px solid var(--line); border-radius:5px; padding:2px 4px; font:inherit; }
+  button.on { background:var(--acc); color:#241310; font-weight:700; }
+  .hitflash { outline:2px solid var(--acc); outline-offset:1px; border-radius:4px; transition:outline-color .3s; }
+  button { background:#2c2422; color:var(--fg); border:1px solid var(--line); border-radius:7px; padding:7px 12px; cursor:pointer; font:inherit; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); color:#241310; font-weight:700; border:none; }
+  #cfgtext { width:100%; height:70px; background:#0e0c0b; color:var(--dim); border:1px solid var(--line); border-radius:6px; font:10px monospace; }
+  .seg { display:flex; gap:4px; flex-wrap:wrap; }
+  .seg button { padding:4px 8px; font-size:12px; }
+  .seg button.on { background:var(--acc); color:#241310; font-weight:700; }
+
+  /* bottom taskbar */
+  #taskbar { position:fixed; left:0; right:0; bottom:0; z-index:10; display:flex; align-items:center; gap:6px; flex-wrap:wrap; background:var(--panel); border-top:1px solid var(--line); padding:8px 12px; }
+  #taskbar .sep { width:1px; height:22px; background:var(--line); margin:0 4px; flex:0 0 auto; }
+  #taskbar .grp { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  #taskbar .glbl { color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.05em; margin-right:2px; }
+  #pname { width:110px; background:#0e0c0b; color:var(--fg); border:1px solid var(--line); border-radius:5px; padding:5px 6px; font:inherit; }
+  body { padding-bottom:64px; }
+  #panel { max-height:calc(100vh - 64px); }
+  /* layers */
+  #layerList { max-height:210px; overflow-y:auto; }
+  .lyr { display:flex; align-items:center; gap:6px; padding:3px 5px; border-radius:4px; cursor:pointer; font-size:12px; }
+  .lyr:hover { background:rgba(255,158,107,.08); }
+  .lyr.on { background:rgba(255,213,79,.12); outline:1px solid var(--acc); }
+  .lyr .cnt { margin-left:auto; color:var(--dim); font-size:10px; }
+  .lyr .eye { margin-left:auto; accent-color:var(--acc); }
+  .lyr .cnt + .eye { margin-left:6px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="cvwrap">
+    <canvas id="cv" width="1500" height="415"></canvas>
+    <div id="zoomlvl" data-tip="Reset view">100%</div>
+    <div id="status">Scroll to <b>zoom</b>, drag to <b>pan</b>, double-click to <b>fit</b>. <b>✥ Move</b> drags elements (Alt = just this one, arrows nudge, dblclick resets); <b>⌖ Inspect</b> shows what controls each element. Then <b>✓ Approve</b> and paste the config to Devin.</div>
+  </div>
+</div>
+<aside id="panel">
+  <div id="controls"></div>
+  <textarea id="cfgtext" spellcheck="false" placeholder="config JSON" data-tip="Paste a config JSON here, then click Apply"></textarea>
+</aside>
+<footer id="taskbar">
+  <button class="primary" id="approve" data-tip="Approve this design and copy its config">&#10003; Approve</button>
+  <button id="undo" data-tip="Undo (Ctrl+Z)">&#8630; Undo</button>
+  <button id="redo" data-tip="Redo (Ctrl+Y)">&#8631; Redo</button>
+  <span class="sep"></span>
+  <button id="copy" data-tip="Copy config JSON">&#10697; Copy</button>
+  <button id="apply" data-tip="Apply pasted config JSON">&#10515; Apply</button>
+  <button id="reset" data-tip="Reset to defaults">&#8634; Reset</button>
+  <span class="sep"></span>
+  <button id="inspect" data-tip="Click elements in the preview to see which controls own them">&#8982; Inspect</button>
+  <button id="move" data-tip="Move tool — drag elements to reposition them, arrows to nudge, double-click to reset">&#10021; Move</button>
+  <span class="sep"></span>
+  <span class="glbl">Presets</span>
+  <div class="seg" id="presets"></div>
+  <span class="sep"></span>
+  <span class="glbl">Profiles</span>
+  <input id="pname" placeholder="profile name">
+  <button id="psave" class="primary" data-tip="Save current design as a profile">&#10010; Save</button>
+  <div class="seg" id="plist"></div>
+</footer>
+
+<script>
+const TIDE_DATA = {"locationSlug":"Puerto-Penasco-Sonora-Mexico","locationName":"Puerto Penasco, Sonora, Mexico","utcOffsetHours":-7.0,"fetchedAt":1790212082027,"days":[{"date":"2026-09-23","events":[{"type":"HIGH","epochMillis":1790147040000,"heightMeters":3.77},{"type":"LOW","epochMillis":1790168700000,"heightMeters":0.2},{"type":"HIGH","epochMillis":1790191680000,"heightMeters":4.65},{"type":"LOW","epochMillis":1790213760000,"heightMeters":0.4}],"sunrise":1790169720000,"sunset":1790213280000},{"date":"2026-09-24","events":[{"type":"HIGH","epochMillis":1790235000000,"heightMeters":4.23},{"type":"LOW","epochMillis":1790256720000,"heightMeters":-0.13},{"type":"HIGH","epochMillis":1790279400000,"heightMeters":4.9},{"type":"LOW","epochMillis":1790301360000,"heightMeters":0.02}],"sunrise":1790256180000,"sunset":1790299620000,"moonrise":1790295780000,"moonset":1790248740000},{"date":"2026-09-25","events":[{"type":"HIGH","epochMillis":1790323020000,"heightMeters":4.66},{"type":"LOW","epochMillis":1790344800000,"heightMeters":-0.37},{"type":"HIGH","epochMillis":1790367240000,"heightMeters":5.07},{"type":"LOW","epochMillis":1790389080000,"heightMeters":-0.33}],"sunrise":1790342580000,"sunset":1790385900000,"moonrise":1790383860000,"moonset":1790338740000},{"date":"2026-09-26","events":[{"type":"HIGH","epochMillis":1790411100000,"heightMeters":5.02},{"type":"LOW","epochMillis":1790432880000,"heightMeters":-0.47},{"type":"HIGH","epochMillis":1790455080000,"heightMeters":5.14},{"type":"LOW","epochMillis":1790476920000,"heightMeters":-0.6}],"sunrise":1790429040000,"sunset":1790472240000,"moonrise":1790472060000,"moonset":1790428860000},{"date":"2026-09-27","events":[{"type":"HIGH","epochMillis":1790499300000,"heightMeters":5.26},{"type":"LOW","epochMillis":1790521020000,"heightMeters":-0.42},{"type":"HIGH","epochMillis":1790542980000,"heightMeters":5.09},{"type":"LOW","epochMillis":1790564880000,"heightMeters":-0.75}],"sunrise":1790515440000,"sunset":1790558580000,"moonrise":1790560320000,"moonset":1790519040000},{"date":"2026-09-28","events":[{"type":"HIGH","epochMillis":1790587620000,"heightMeters":5.33},{"type":"LOW","epochMillis":1790609280000,"heightMeters":-0.19},{"type":"HIGH","epochMillis":1790631000000,"heightMeters":4.89},{"type":"LOW","epochMillis":1790653020000,"heightMeters":-0.72}],"sunrise":1790601900000,"sunset":1790644920000,"moonrise":1790648820000,"moonset":1790609340000},{"date":"2026-09-29","events":[{"type":"HIGH","epochMillis":1790676120000,"heightMeters":5.18},{"type":"LOW","epochMillis":1790697660000,"heightMeters":0.23},{"type":"HIGH","epochMillis":1790719020000,"heightMeters":4.52},{"type":"LOW","epochMillis":1790741280000,"heightMeters":-0.49}],"sunrise":1790688360000,"sunset":1790731200000,"moonrise":1790737740000,"moonset":1790699880000},{"date":"2026-09-30","events":[{"type":"HIGH","epochMillis":1790764860000,"heightMeters":4.81},{"type":"LOW","epochMillis":1790786220000,"heightMeters":0.81},{"type":"HIGH","epochMillis":1790807100000,"heightMeters":4.02},{"type":"LOW","epochMillis":1790829780000,"heightMeters":-0.06}],"sunrise":1790774760000,"sunset":1790817540000,"moonrise":1790827080000,"moonset":1790790480000},{"date":"2026-10-01","events":[{"type":"HIGH","epochMillis":1790854020000,"heightMeters":4.25},{"type":"LOW","epochMillis":1790875080000,"heightMeters":1.49},{"type":"HIGH","epochMillis":1790895180000,"heightMeters":3.41},{"type":"LOW","epochMillis":1790918700000,"heightMeters":0.52}],"sunrise":1790861220000,"sunset":1790903880000,"moonrise":1790916900000,"moonset":1790881020000},{"date":"2026-10-02","events":[{"type":"HIGH","epochMillis":1790944560000,"heightMeters":3.61},{"type":"LOW","epochMillis":1790965620000,"heightMeters":2.16},{"type":"HIGH","epochMillis":1790983320000,"heightMeters":2.73},{"type":"LOW","epochMillis":1791009660000,"heightMeters":1.15}],"sunrise":1790947620000,"sunset":1790990220000,"moonrise":1791007140000,"moonset":1790971260000},{"date":"2026-10-03","events":[{"type":"HIGH","epochMillis":1791040680000,"heightMeters":3.29},{"type":"LOW","epochMillis":1791070860000,"heightMeters":2.04},{"type":"HIGH","epochMillis":1791084900000,"heightMeters":2.3}],"sunrise":1791034080000,"sunset":1791076500000,"moonset":1791061080000},{"date":"2026-10-04","events":[{"type":"LOW","epochMillis":1791108120000,"heightMeters":1.24},{"type":"HIGH","epochMillis":1791134580000,"heightMeters":3.76},{"type":"LOW","epochMillis":1791158940000,"heightMeters":1.38},{"type":"HIGH","epochMillis":1791178260000,"heightMeters":2.92}],"sunrise":1791120540000,"sunset":1791162840000,"moonrise":1791097680000,"moonset":1791150300000},{"date":"2026-10-05","events":[{"type":"LOW","epochMillis":1791199920000,"heightMeters":0.66},{"type":"HIGH","epochMillis":1791223800000,"heightMeters":4.29},{"type":"LOW","epochMillis":1791246840000,"heightMeters":0.77},{"type":"HIGH","epochMillis":1791267480000,"heightMeters":3.61}],"sunrise":1791206940000,"sunset":1791249180000,"moonrise":1791188220000,"moonset":1791239160000},{"date":"2026-10-06","events":[{"type":"LOW","epochMillis":1791289140000,"heightMeters":0.12},{"type":"HIGH","epochMillis":1791312240000,"heightMeters":4.71},{"type":"LOW","epochMillis":1791334740000,"heightMeters":0.24},{"type":"HIGH","epochMillis":1791356040000,"heightMeters":4.23}],"sunrise":1791293400000,"sunset":1791335520000,"moonrise":1791278700000,"moonset":1791327600000},{"date":"2026-10-07","events":[{"type":"LOW","epochMillis":1791377760000,"heightMeters":-0.26},{"type":"HIGH","epochMillis":1791400440000,"heightMeters":4.98},{"type":"LOW","epochMillis":1791422640000,"heightMeters":-0.18}],"sunrise":1791379860000,"sunset":1791421800000,"moonrise":1791369000000,"moonset":1791415920000},{"date":"2026-10-08","events":[{"type":"HIGH","epochMillis":1791444420000,"heightMeters":4.71},{"type":"LOW","epochMillis":1791466200000,"heightMeters":-0.45},{"type":"HIGH","epochMillis":1791488520000,"heightMeters":5.1},{"type":"LOW","epochMillis":1791510540000,"heightMeters":-0.48}],"sunrise":1791466260000,"sunset":1791508140000,"moonrise":1791459180000,"moonset":1791504060000},{"date":"2026-10-09","events":[{"type":"HIGH","epochMillis":1791532740000,"heightMeters":5.03},{"type":"LOW","epochMillis":1791554520000,"heightMeters":-0.44},{"type":"HIGH","epochMillis":1791576540000,"heightMeters":5.05},{"type":"LOW","epochMillis":1791598440000,"heightMeters":-0.62}],"sunrise":1791552720000,"sunset":1791594480000,"moonrise":1791549240000,"moonset":1791592200000},{"date":"2026-10-10","events":[{"type":"HIGH","epochMillis":1791621000000,"heightMeters":5.16},{"type":"LOW","epochMillis":1791642780000,"heightMeters":-0.26},{"type":"HIGH","epochMillis":1791664500000,"heightMeters":4.85},{"type":"LOW","epochMillis":1791686340000,"heightMeters":-0.62}],"sunrise":1791639180000,"sunset":1791680820000,"moonrise":1791639300000,"moonset":1791680340000},{"date":"2026-10-11","events":[{"type":"HIGH","epochMillis":1791709260000,"heightMeters":5.11},{"type":"LOW","epochMillis":1791730980000,"heightMeters":0.05},{"type":"HIGH","epochMillis":1791752400000,"heightMeters":4.54},{"type":"LOW","epochMillis":1791774240000,"heightMeters":-0.49}],"sunrise":1791725580000,"sunset":1791767160000,"moonrise":1791729300000,"moonset":1791768660000},{"date":"2026-10-12","events":[{"type":"HIGH","epochMillis":1791797460000,"heightMeters":4.9},{"type":"LOW","epochMillis":1791819120000,"heightMeters":0.44},{"type":"HIGH","epochMillis":1791840240000,"heightMeters":4.17},{"type":"LOW","epochMillis":1791862080000,"heightMeters":-0.26}],"sunrise":1791812040000,"sunset":1791853440000,"moonrise":1791819360000,"moonset":1791857160000},{"date":"2026-10-13","events":[{"type":"HIGH","epochMillis":1791885660000,"heightMeters":4.58},{"type":"LOW","epochMillis":1791907200000,"heightMeters":0.85},{"type":"HIGH","epochMillis":1791927900000,"heightMeters":3.78},{"type":"LOW","epochMillis":1791949980000,"heightMeters":0.03}],"sunrise":1791898500000,"sunset":1791939780000,"moonrise":1791909360000,"moonset":1791945900000},{"date":"2026-10-14","events":[{"type":"HIGH","epochMillis":1791973800000,"heightMeters":4.18},{"type":"LOW","epochMillis":1791995160000,"heightMeters":1.27},{"type":"HIGH","epochMillis":1792015380000,"heightMeters":3.4},{"type":"LOW","epochMillis":1792037820000,"heightMeters":0.37}],"sunrise":1791984900000,"sunset":1792026120000,"moonrise":1791999240000,"moonset":1792035000000},{"date":"2026-10-15","events":[{"type":"HIGH","epochMillis":1792062120000,"heightMeters":3.75},{"type":"LOW","epochMillis":1792083180000,"heightMeters":1.66},{"type":"HIGH","epochMillis":1792102620000,"heightMeters":3.04},{"type":"LOW","epochMillis":1792125720000,"heightMeters":0.74}],"sunrise":1792071360000,"sunset":1792112460000,"moonrise":1792089000000,"moonset":1792124340000},{"date":"2026-10-16","events":[{"type":"HIGH","epochMillis":1792150860000,"heightMeters":3.32},{"type":"LOW","epochMillis":1792171620000,"heightMeters":2.04},{"type":"HIGH","epochMillis":1792189380000,"heightMeters":2.69},{"type":"LOW","epochMillis":1792213980000,"heightMeters":1.14}],"sunrise":1792157820000,"sunset":1792198800000,"moonrise":1792178400000,"moonset":1792213980000},{"date":"2026-10-17","events":[{"type":"HIGH","epochMillis":1792241520000,"heightMeters":2.94},{"type":"LOW","epochMillis":1792264800000,"heightMeters":2.37},{"type":"HIGH","epochMillis":1792270380000,"heightMeters":2.38},{"type":"LOW","epochMillis":1792304100000,"heightMeters":1.57}],"sunrise":1792244220000,"sunset":1792285140000,"moonrise":1792267560000,"moonset":1792303800000},{"date":"2026-10-18","events":[{"type":"HIGH","epochMillis":1792340100000,"heightMeters":2.9},{"type":"LOW","epochMillis":1792369080000,"heightMeters":1.88},{"type":"HIGH","epochMillis":1792384560000,"heightMeters":2.12}],"sunrise":1792330680000,"sunset":1792371480000,"moonrise":1792356300000},{"date":"2026-10-19","events":[{"type":"LOW","epochMillis":1792404420000,"heightMeters":1.61},{"type":"HIGH","epochMillis":1792430820000,"heightMeters":3.25},{"type":"LOW","epochMillis":1792455000000,"heightMeters":1.47},{"type":"HIGH","epochMillis":1792474740000,"heightMeters":2.62}],"sunrise":1792417140000,"sunset":1792457820000,"moonrise":1792444800000,"moonset":1792393680000},{"date":"2026-10-20","events":[{"type":"LOW","epochMillis":1792495380000,"heightMeters":1.21},{"type":"HIGH","epochMillis":1792519140000,"heightMeters":3.63},{"type":"LOW","epochMillis":1792542120000,"heightMeters":1.02},{"type":"HIGH","epochMillis":1792563000000,"heightMeters":3.17}],"sunrise":1792503600000,"sunset":1792544100000,"moonrise":1792533120000,"moonset":1792483560000},{"date":"2026-10-21","events":[{"type":"LOW","epochMillis":1792584180000,"heightMeters":0.77},{"type":"HIGH","epochMillis":1792607040000,"heightMeters":3.98},{"type":"LOW","epochMillis":1792629480000,"heightMeters":0.55},{"type":"HIGH","epochMillis":1792650960000,"heightMeters":3.73}],"sunrise":1792590060000,"sunset":1792630440000,"moonrise":1792621260000,"moonset":1792573500000},{"date":"2026-10-22","events":[{"type":"LOW","epochMillis":1792672440000,"heightMeters":0.36},{"type":"HIGH","epochMillis":1792694820000,"heightMeters":4.29},{"type":"LOW","epochMillis":1792717020000,"heightMeters":0.08}],"sunrise":1792676460000,"sunset":1792716780000,"moonrise":1792709400000,"moonset":1792663380000}],"weather":[{"startMillis":1790197200000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":15.0,"windAngleDeg":45.0,"swellHeightM":0.1,"swellPeriodS":2.0,"swellDirection":"S"},{"startMillis":1790208000000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":15.0,"windAngleDeg":67.5,"swellHeightM":0.1,"swellPeriodS":2.0,"swellDirection":"S"},{"startMillis":1790218800000,"durationSeconds":10800,"summary":"risk tstorm","windSpeedKmh":15.0,"windAngleDeg":270.0,"swellHeightM":0.1,"swellPeriodS":1.0,"swellDirection":"E"},{"startMillis":1790229600000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":10.0,"windAngleDeg":0.0,"swellHeightM":0.1,"swellPeriodS":2.0,"swellDirection":"SE"},{"startMillis":1790240400000,"durationSeconds":10800,"summary":"rain shwrs","windSpeedKmh":15.0,"windAngleDeg":225.0,"swellHeightM":0.3,"swellPeriodS":2.0,"swellDirection":"NE"},{"startMillis":1790251200000,"durationSeconds":10800,"summary":"risk tstorm","windSpeedKmh":5.0,"windAngleDeg":270.0,"swellHeightM":0.1,"swellPeriodS":2.0,"swellDirection":"NE"},{"startMillis":1790262000000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":5.0,"windAngleDeg":180.0,"swellHeightM":0.1,"swellPeriodS":2.0,"swellDirection":"NE"},{"startMillis":1790272800000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":10.0,"windAngleDeg":157.5,"swellHeightM":0.1,"swellPeriodS":2.0,"swellDirection":"N"},{"startMillis":1790283600000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":15.0,"windAngleDeg":90.0,"swellHeightM":0.2,"swellPeriodS":2.0,"swellDirection":"WNW"},{"startMillis":1790294400000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":20.0,"windAngleDeg":67.5,"swellHeightM":0.2,"swellPeriodS":2.0,"swellDirection":"W"},{"startMillis":1790305200000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":15.0,"windAngleDeg":67.5,"swellHeightM":0.2,"swellPeriodS":2.0,"swellDirection":"W"},{"startMillis":1790316000000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":10.0,"windAngleDeg":90.0,"swellHeightM":0.3,"swellPeriodS":3.0,"swellDirection":"W"},{"startMillis":1790326800000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":5.0,"windAngleDeg":112.5,"swellHeightM":0.2,"swellPeriodS":3.0,"swellDirection":"W"},{"startMillis":1790337600000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":0.0,"windAngleDeg":112.5,"swellHeightM":0.2,"swellPeriodS":2.0,"swellDirection":"WSW"},{"startMillis":1790348400000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":5.0,"windAngleDeg":315.0,"swellHeightM":0.1,"swellPeriodS":2.0,"swellDirection":"SW"},{"startMillis":1790359200000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":5.0,"windAngleDeg":67.5,"swellHeightM":0.1,"swellPeriodS":2.0,"swellDirection":"SW"},{"startMillis":1790370000000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":15.0,"windAngleDeg":67.5,"swellHeightM":0.1,"swellPeriodS":2.0,"swellDirection":"SW"},{"startMillis":1790380800000,"durationSeconds":10800,"summary":"clear","windSpeedKmh":15.0,"windAngleDeg":67.5,"swellHeightM":0.1,"swellPeriodS":1.0,"swellDirection":"W"}]};
+
+const THEMES = {
+  ocean:    { bg:'#0F1F30', graph:'#4FC3F7', text:'#EAF6FD' },
+  midnight: { bg:'#000000', graph:'#40C4FF', text:'#FFFFFF' },
+  daylight: { bg:'#F2F9FD', graph:'#0277BD', text:'#12303F' },
+  sunset:   { bg:'#2B1420', graph:'#FF9E6B', text:'#FFE3D0' },
+};
+// every adjustable parameter — this IS the export schema
+const DEF = {
+  // window
+  pastH:3, spanH:48, drawPast:0,
+  // widget geometry
+  W:1500, H:415, cornerR:60,
+  // outer padding (dp-scale px)
+  padX:25, padTop:8, padBot:3, spacer:0,
+  // chart inner padding (px in bitmap space)
+  padT:57, padB:46, dayBase:3,
+  // labels
+  lblSize:15, extSize:15, lblAlpha:0.8, yTicks:1, dayLabels:1,
+  // wave
+  zoom:0.88, yPad:0.02, strokeW:2.6, fillTop:0.85, fillBot:0.15, showFill:1, showLine:1,
+  // now
+  nowLine:1, nowDot:1, halo:1, nowTag:1, pastDim:0.33, nowTagDX:0, nowTagDY:0,
+  // shading
+  nightA:0.26, gridA:0.14, divA:0.23,
+  // markers
+  sunOn:1, moonOn:1, markerStyle:'icon', markerSize:1.0, suppressR:6, edgeMargin:5,
+  // header
+  layout:'overlay', scrimH:116, scrimA:0.69, headerPadX:0,
+  locSize:20, subSize:17, metricSize:26, unitSize:14, arrowSize:1, iconSize:36, iconGap:26, iconEdge:14,
+  showLoc:1, showNext:1, showMetric:1, showIcons:1,
+  // format
+  unit:'ft', timeFmt:'12',
+  // free-move offsets (edit mode): class offsets + per-instance dict {id:{dx,dy}}
+  sunDX:0, sunDY:0, moonDX:0, moonDY:0, lblDX:0, lblDY:0,
+  hiDX:0, hiDY:0, loDX:0, loDY:0,
+  hdrDY:0, metricDX:0, metricDY:0, iconDX:0, iconDY:0,
+  extOff:{},
+  // colors
+  theme:'sunset', bg:'#2B1420', text:'#FFE3D0', graph:'#FF9E6B',
+  nowC:'#FFB74D', sunC:'#FFD54F', moonC:'#CFD8DC',
+};
+
+const cl=o=>JSON.parse(JSON.stringify(o));
+const mk=o=>Object.assign(cl(DEF),o);
+const PRESETS = {
+  'Designer v15': mk({}),
+  'Your design': mk({
+    pastH:5.5, padX:0, padTop:0, padBot:0, spacer:0,
+    padT:84, padB:46, yPad:0, strokeW:2.8, fillTop:0.74, fillBot:0.16,
+    scrimH:20, scrimA:1, headerPadX:0,
+    locSize:32, subSize:28, metricSize:40, unitSize:24, iconSize:46, iconGap:32, iconEdge:11,
+  }),
+  'Shipping now': mk({
+    pastH:8, drawPast:1, padTop:25, padBot:25, spacer:15,
+    padT:55, padB:38, dayBase:10, lblSize:9, extSize:9.5,
+    zoom:1.0, yPad:0.08, strokeW:2.2,
+    nowDot:0, halo:0, nowTag:0, pastDim:0,
+    markerStyle:'dot', suppressR:0,
+    layout:'stacked',
+    locSize:13, subSize:11, metricSize:16, unitSize:16, iconSize:16, iconGap:10, iconEdge:10,
+  }),
+};
+
+let S = JSON.parse(JSON.stringify(DEF));
+// restore state from hash BEFORE controls are built so sliders show restored values
+if(location.hash){try{Object.assign(S,JSON.parse(decodeURIComponent(location.hash.slice(1))));}catch(e){}}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+
+// ---------- undo/redo (50 steps, sessionStorage survives our reloads) ----------
+let hist=[], hIdx=-1;
+try{const h=JSON.parse(sessionStorage.getItem('nt_hist')||'null');if(h&&h.h){hist=h.h;hIdx=h.i;}}catch(e){}
+if(hIdx<0||hIdx>=hist.length){hist=[];hIdx=-1;}
+function hsave(){try{sessionStorage.setItem('nt_hist',JSON.stringify({h:hist,i:hIdx}));}catch(e){}}
+function commit(){
+  hist.length=hIdx+1;
+  hist.push(JSON.stringify(S));
+  if(hist.length>50)hist.shift();
+  hIdx=hist.length-1; hsave();
+}
+function jump(d){
+  const ni=hIdx+d;
+  if(ni<0||ni>=hist.length){document.getElementById('status').textContent=d<0?'Nothing to undo':'Nothing to redo';return;}
+  hIdx=ni;hsave();S=JSON.parse(hist[hIdx]);persistReload();
+}
+addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&selHit){setSel(null);render();return;}
+  if(editOn&&selHit&&selHit.drag&&selHit.drag!=='nowline'&&e.key.startsWith('Arrow')){
+    const st=e.shiftKey?10:1;
+    const dx=e.key==='ArrowLeft'?-st:e.key==='ArrowRight'?st:0;
+    const dy=e.key==='ArrowUp'?-st:e.key==='ArrowDown'?st:0;
+    if(!dx&&!dy)return;
+    e.preventDefault();
+    const specs=(e.altKey&&selHit.altDrag)?selHit.altDrag:selHit.drag;
+    for(const d of specs){
+      if(d.dict){const o=S[d.dict][d.id]||(S[d.dict][d.id]={dx:0,dy:0});o.dx+=dx;o.dy+=dy;}
+      else{const step=d.step||1;const delta=(d.axis==='x'?dx:dy)*step*Math.sign(d.s||1);
+        S[d.p]=Math.max(d.min??-1e9,Math.min(d.max??1e9,S[d.p]+delta));}
+    }
+    commit();render();
+    history.replaceState(null,'','#'+encodeURIComponent(JSON.stringify(S)));
+    return;
+  }
+  if(!(e.ctrlKey||e.metaKey))return;
+  if(e.key==='z'&&!e.shiftKey){e.preventDefault();jump(-1);}
+  else if(e.key==='y'||(e.key==='z'&&e.shiftKey)){e.preventDefault();jump(1);}
+});
+if(!hist.length)commit();
+
+// ---------- inspect mode ----------
+let hits=[], selHit=null, inspectOn=false;
+const rowEls={};
+function drawHitBox(h,primary=true){
+  ctx.save();ctx.setLineDash([6,4]);ctx.strokeStyle='#FFD54F';ctx.lineWidth=primary?2:1.4;
+  ctx.strokeRect(h.x+1,h.y+1,Math.max(4,h.w-2),Math.max(4,h.h-2));
+  ctx.setLineDash([]);
+  if(primary){ctx.font='bold 12px "Segoe UI"';
+    const t=h.label, tw=ctx.measureText(t).width+12;
+    let ly=h.y-8; if(ly<14)ly=h.y+h.h+10;
+    const lx=Math.max(2,Math.min(cv.width-tw-2,h.x));
+    ctx.fillStyle='#FFD54F';ctx.fillRect(lx,ly-12,tw,16);
+    ctx.fillStyle='#241310';ctx.textAlign='left';ctx.textBaseline='alphabetic';
+    ctx.fillText(t,lx+6,ly);}
+  ctx.restore();
+}
+function flashControls(h){
+  const els=[];for(const k of h.keys){const el=rowEls[k];if(el&&!els.includes(el))els.push(el);}
+  els.forEach(el=>{el.classList.add('hitflash');setTimeout(()=>el.classList.remove('hitflash'),1600);});
+  if(els.length)els[0].scrollIntoView({behavior:'smooth',block:'center'});
+  document.getElementById('status').textContent='Selected: '+h.label+' ('+els.length+' control'+(els.length===1?'':'s')+')';
+}
+
+// ---------- data ----------
+const EVENTS = [];
+for (const d of TIDE_DATA.days) for (const e of d.events) EVENTS.push(e);
+EVENTS.sort((a,b)=>a.epochMillis-b.epochMillis);
+const DAYS = [...TIDE_DATA.days].sort((a,b)=>(''+a.date).localeCompare(''+b.date));
+const OFFH = TIDE_DATA.utcOffsetHours;
+let UNIT = 3.28084; // ft; set per-render from S.unit
+
+function heightAt(t) {
+  if (t <= EVENTS[0].epochMillis) return EVENTS[0].heightMeters;
+  if (t >= EVENTS[EVENTS.length-1].epochMillis) return EVENTS[EVENTS.length-1].heightMeters;
+  for (let i=1;i<EVENTS.length;i++) {
+    if (EVENTS[i].epochMillis >= t) {
+      const p=EVENTS[i-1], n=EVENTS[i];
+      const x=(t-p.epochMillis)/(n.epochMillis-p.epochMillis);
+      const f=(1-Math.cos(Math.PI*x))/2;
+      return p.heightMeters+(n.heightMeters-p.heightMeters)*f;
+    }
+  }
+  return EVENTS[EVENTS.length-1].heightMeters;
+}
+function niceStep(raw){ if(raw<=0)return 1; const m=Math.pow(10,Math.floor(Math.log10(raw))); const n=raw/m;
+  return n<1.5?m:n<3.5?2*m:n<7.5?5*m:10*m; }
+function hexA(hex,a){ const n=parseInt(hex.slice(1),16);
+  return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+function tstr(ms){ const d=new Date(ms+OFFH*3600e3);
+  if(S.timeFmt==='24') return `${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`;
+  let h=d.getUTCHours(), ap=h<12?'AM':'PM'; h=h%12||12;
+  return `${h}:${String(d.getUTCMinutes()).padStart(2,'0')} ${ap}`; }
+function dstr(ms){ const d=new Date(ms+OFFH*3600e3);
+  return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getUTCDay()]+' '+d.getUTCDate(); }
+function midnight(ms){ const d=new Date(ms+OFFH*3600e3); return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-OFFH*3600e3; }
+
+// ---------- render ----------
+function render() {
+  UNIT = S.unit==='m' ? 1 : 3.28084;
+  const W=S.W, H=S.H;
+  cv.width=W; cv.height=H;
+  if(cv._pw!==W||cv._ph!==H){cv._pw=W;cv._ph=H;fitView();}
+  const dp = W/593;                    // header scale
+  const bdp = (W-2*S.padX)/400;        // chart scale
+  hits.length=0;
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  // rounded clip
+  ctx.beginPath(); ctx.roundRect(0,0,W,H,S.cornerR); ctx.clip();
+  ctx.fillStyle=S.bg; ctx.fillRect(0,0,W,H);
+  hits.push({x:0,y:0,w:W,h:H,label:'Widget background',keys:['bg','cornerR','W','H','padX','padTop','padBot','spacer']});
+
+  const ox=S.padX, oy=S.padTop;
+  const stacked = S.layout==='stacked';
+  const headerH = stacked ? (S.locSize+16)*dp/2.4 : 0;
+  const chartY = oy + headerH + S.spacer;
+  const bH = H - chartY - S.padBot;
+
+  const now = Date.now();
+  const from = now - S.pastH*3600e3, span=S.spanH*3600e3, to=from+span;
+
+  const plotL = ox + 2*bdp, plotW = W-ox-plotL;
+  const padT=Math.min(S.padT,bH*0.30), padB=Math.min(S.padB,bH*0.24);
+  const chH = bH-padT-padB;
+  const Xof=t=>plotL+((t-from)/span)*plotW;
+  let minH=1e9,maxH=-1e9;
+  for(const e of EVENTS) if(e.epochMillis>=from&&e.epochMillis<=to){
+    const m=e.heightMeters*UNIT; minH=Math.min(minH,m); maxH=Math.max(maxH,m);
+  }
+  for(const t of [from,to]){ const m=heightAt(t)*UNIT; minH=Math.min(minH,m); maxH=Math.max(maxH,m); }
+  const pv=(maxH-minH)*S.yPad; minH-=pv; maxH+=pv;
+  const midY=(minH+maxH)/2, hs=Math.max(maxH-minH,.1)*S.zoom/2;
+  minH=midY-hs; maxH=midY+hs;
+  const Yof=h=>chartY+padT+((maxH-h)/(maxH-minH))*chH;
+  const nx=Xof(now);
+
+  // fonts
+  const fLbl=`${S.lblSize*bdp/2.4*1.55}px "Segoe UI"`;
+  const fExt=`bold ${S.extSize*bdp/2.4*1.55}px "Segoe UI"`;
+  const fLoc=`bold ${S.locSize*dp/2.2}px "Segoe UI"`;
+  const fSub=`${S.subSize*dp/2.4}px "Segoe UI"`;
+  const fIco=`bold ${S.iconSize*dp/2.2}px "Segoe UI"`;
+  const fBig=`bold ${S.metricSize*dp/2.2}px "Segoe UI"`;
+  const fUnit=`${S.unitSize*dp/2.2}px "Segoe UI"`;
+  const subC=hexA(S.text,.72), dimC=hexA(S.text,S.lblAlpha);
+  const esz=S.extSize*bdp/2.4*1.55, lsz=S.lblSize*bdp/2.4*1.55;
+
+  // night shading
+  ctx.fillStyle=`rgba(0,0,0,${S.nightA})`;
+  for(let i=0;i<DAYS.length;i++){
+    const ss=DAYS[i].sunset; if(!ss) continue;
+    const sr=(i+1<DAYS.length?DAYS[i+1].sunrise:DAYS[i].sunrise);
+    if(sr&&sr>ss){ const s=Math.max(ss,from),e=Math.min(sr,to);
+      if(e>s){ ctx.fillRect(Xof(s),chartY,Xof(e)-Xof(s),padT+chH);
+        hits.push({x:Xof(s),y:chartY,w:Xof(e)-Xof(s),h:padT+chH,label:'Night band',keys:['nightA']}); } }
+  }
+
+  // day dividers + labels
+  ctx.strokeStyle=hexA(S.text,S.divA); ctx.lineWidth=1.5;
+  ctx.font=fLbl; ctx.fillStyle=dimC; ctx.textAlign='center'; ctx.textBaseline='alphabetic';
+  for(let d=midnight(from);d<=midnight(to)+86400e3;d+=86400e3){
+    const x0=Xof(d);
+    if(d>=from&&x0<=W){ctx.beginPath();ctx.moveTo(x0,chartY+padT);ctx.lineTo(x0,chartY+padT+chH);ctx.stroke();
+      hits.push({x:x0-3,y:chartY+padT,w:6,h:chH,label:'Day divider',keys:['divA']});}
+    if(d+86400e3>from&&d<to&&S.dayLabels){
+      const cx=(Xof(Math.max(d,from))+Xof(Math.min(d+86400e3,to)))/2;
+      const lbl=dstr(d), half=ctx.measureText(lbl).width/2+16*bdp;
+      const lx=Math.max(plotL+half,Math.min(W-ox-half,cx));
+      const ty2=chartY+bH-S.dayBase*bdp;
+      ctx.fillText(lbl,lx,ty2);
+      hits.push({x:lx-half+16*bdp,y:ty2-lsz,w:(half-16*bdp)*2,h:lsz*1.3,label:'Day label',keys:['dayLabels','dayBase','lblSize','lblAlpha'],
+        drag:[{p:'dayBase',axis:'y',s:-1/bdp,min:0,max:60,step:.5}]});
+    }
+  }
+
+  // y ticks
+  const step=niceStep((maxH-minH)/3);
+  ctx.strokeStyle=hexA(S.text,S.gridA); ctx.lineWidth=1;
+  ctx.textAlign='left';
+  for(let tv=Math.floor(minH/step)*step;tv<=maxH+.0001;tv+=step){
+    const ty=Yof(tv);
+    if(ty>=chartY+padT&&ty<=chartY+padT+chH){
+      ctx.beginPath();ctx.moveTo(plotL,ty);ctx.lineTo(W-ox,ty);ctx.stroke();
+      if(S.yTicks){const txt=Math.abs(tv)<.005?'0':tv.toFixed(1);
+        ctx.fillText(txt,plotL+3*bdp,ty-1.5*bdp);
+        hits.push({x:plotL+3*bdp,y:ty-1.5*bdp-lsz,w:ctx.measureText(txt).width,h:lsz*1.3,label:'Y tick label',keys:['yTicks','lblSize','gridA']});}
+    }
+  }
+
+  // dim past strip
+  if(S.pastDim>0&&nx>plotL){ctx.fillStyle=`rgba(27,13,21,${S.pastDim+0.2})`;ctx.fillRect(plotL,chartY,nx-plotL,bH);
+    hits.push({x:plotL,y:chartY,w:nx-plotL,h:bH,label:'Past-dim strip',keys:['pastH','pastDim','drawPast']});}
+
+  // curve
+  const pxStart=S.drawPast?plotL:Math.max(plotL,nx);
+  const pts=[];
+  for(let px=pxStart;px<=W-ox;px+=2){
+    const t=from+(px-plotL)/plotW*span;
+    pts.push([px,Yof(heightAt(t)*UNIT)]);
+  }
+  if(pts.length>1){
+    if(S.showFill){
+      ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
+      for(const p of pts)ctx.lineTo(p[0],p[1]);
+      ctx.lineTo(W-ox,chartY+padT+chH);ctx.lineTo(pxStart,chartY+padT+chH);ctx.closePath();
+      const lg=ctx.createLinearGradient(0,chartY+padT,0,chartY+padT+chH);
+      lg.addColorStop(0,hexA(S.graph,S.fillTop));lg.addColorStop(1,hexA(S.graph,S.fillBot));
+      ctx.fillStyle=lg;ctx.fill();
+    }
+    if(S.showLine){
+      ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
+      for(const p of pts)ctx.lineTo(p[0],p[1]);
+      ctx.strokeStyle=S.graph;ctx.lineWidth=S.strokeW*bdp/1.5;ctx.stroke();
+    }
+  }
+  hits.push({x:pxStart,y:chartY+padT,w:W-ox-pxStart,h:chH,label:'Tide curve / fill',keys:['zoom','yPad','strokeW','fillTop','fillBot','showFill','showLine','graph'],
+    drag:[{p:'zoom',axis:'y',s:-1.5/chH,min:.2,max:2.5,step:.02}]});
+
+  // marker positions (for dodging)
+  const mkXs=[];
+  const markerList=[];
+  // one icon per sunrise/sunset/moonrise/moonset; markers that would overlap an
+  // extremum dot slide along the curve instead of disappearing
+  const extFrom=S.drawPast?from:now;
+  const dodge=mx=>{
+    for(const e of EVENTS){
+      if(e.epochMillis<extFrom||e.epochMillis>to)continue;
+      const ex=Xof(e.epochMillis), d=mx-ex, r=S.suppressR*bdp;
+      if(Math.abs(d)<r)mx=ex+(d<0?-1:1)*r;
+    }
+    return Math.max(plotL+S.edgeMargin*bdp,Math.min(W-ox-S.edgeMargin*bdp,mx));
+  };
+  for(const d of DAYS){
+    for(const [t,kind] of [[d.sunrise,'sun'],[d.sunset,'sun'],[d.moonrise,'moon'],[d.moonset,'moon']]){
+      if(!t||t<(S.drawPast?from:now)||t>to)continue;
+      const mx=dodge(Xof(t)),my=Yof(heightAt(from+(mx-plotL)/plotW*span)*UNIT);
+      markerList.push({x:mx,y:my,kind,t});
+      mkXs.push(mx);
+    }
+  }
+
+  // extrema labels
+  const iconZoneL=W-S.iconEdge*dp-(S.iconSize*dp/2.2)*2-S.iconGap*dp/2.4*2-S.iconSize*dp/2.4;
+  if(span<=4*86400e3){
+    for(const e of EVENTS){
+      if(e.epochMillis<(S.drawPast?from:now)||e.epochMillis>to)continue;
+      const ex=Xof(e.epochMillis),ey=Yof(e.heightMeters*UNIT);
+      if(ex>W-ox-6*bdp&&!S.drawPast)continue;
+      ctx.font=fExt;const tS=tstr(e.epochMillis),hS=(e.heightMeters*UNIT).toFixed(1);
+      const tw1=ctx.measureText(tS).width;ctx.font=fLbl;const gw1=ctx.measureText(hS).width;ctx.font=fExt;
+      const ow1=tw1+8*bdp+gw1,hw=ow1/2+6*bdp;
+      let lx=Math.max(plotL+hw+4*bdp,Math.min(W-ox-hw,ex));
+      for(const bx of [nx,...mkXs]){
+        if(Math.abs(lx-bx)<hw+8*bdp){lx=lx>=bx?bx+hw+8*bdp:bx-hw-8*bdp;
+          lx=Math.max(plotL+hw,Math.min(W-ox-hw,lx));}
+      }
+      const isHigh=e.type==='HIGH';
+      let ty=isHigh?ey-14*bdp:ey+18*bdp;
+      const maxBase=chartY+padT+chH-10*bdp-2*bdp;
+      if(ty>maxBase){ty=ey-14*bdp;if(ty-8*bdp<chartY+padT)ty=maxBase;}
+      const minTy=chartY+padT+esz+2*bdp; if(ty<minTy)ty=minTy;
+      const fitsAbove=!isHigh||((ty+lsz)<=(ey-4*bdp)&&(ty-esz)>=chartY);
+      ctx.textAlign='center';
+      const eoff=S.extOff[e.epochMillis];
+      const edx=S.lblDX+(isHigh?S.hiDX:S.loDX)+(eoff?eoff.dx:0);
+      const edy=S.lblDY+(isHigh?S.hiDY:S.loDY)+(eoff?eoff.dy:0);
+      const edrag=[{p:isHigh?'hiDX':'loDX',axis:'x',s:1,min:-300,max:300,step:1},{p:isHigh?'hiDY':'loDY',axis:'y',s:1,min:-300,max:300,step:1}];
+      const ealt=[{dict:'extOff',id:e.epochMillis}];
+      const ekeys=isHigh?['extSize','lblSize','edgeMargin','lblDX','lblDY','hiDX','hiDY']:['extSize','lblSize','edgeMargin','lblDX','lblDY','loDX','loDY'];
+      if(!fitsAbove){
+        const one=`${tS}  ${hS}`;const ow=ctx.measureText(one).width;
+        const topInHdr=(ey-esz/2)<(oy+S.scrimH*0.9);
+        const rightLim=topInHdr?iconZoneL-10:W-ox-2;
+        let oxx=Math.min(ex-6*bdp-ow,rightLim-ow);
+        if(oxx<plotL)oxx=Math.min(ex+6*bdp,rightLim-ow);
+        if(oxx>=plotL){oxx+=edx;const oy2=ey+esz/3+edy;
+          ctx.textAlign='left';ctx.fillStyle=S.text;ctx.fillText(one,oxx,oy2);
+          hits.push({x:oxx,y:oy2-esz,w:ow,h:esz*1.4,label:(isHigh?'High':'Low')+' tide label',keys:ekeys,drag:edrag,altDrag:ealt});}
+      } else {
+        const lx2=lx+edx, ty2=ty+edy, x0=lx2-ow1/2;
+        ctx.textAlign='left';ctx.fillStyle=S.text;ctx.fillText(tS,x0,ty2);
+        ctx.font=fLbl;ctx.fillStyle=dimC;ctx.fillText(hS,x0+tw1+8*bdp,ty2);
+        ctx.font=fExt;
+        hits.push({x:x0,y:ty2-esz,w:ow1,h:esz*1.4,label:(isHigh?'High':'Low')+' tide label',keys:ekeys,drag:edrag,altDrag:ealt});
+      }
+      ctx.fillStyle=S.text;ctx.beginPath();ctx.arc(ex,ey,2.5*bdp/2,0,7);ctx.fill();
+      hits.push({x:ex-6*bdp,y:ey-6*bdp,w:12*bdp,h:12*bdp,label:(isHigh?'High':'Low')+' tide point',keys:['extSize','edgeMargin']});
+    }
+  }
+
+  // sun/moon markers
+  const ms=S.markerSize;
+  for(const m of markerList){
+    if(m.kind==='sun'&&!S.sunOn)continue;
+    if(m.kind==='moon'&&!S.moonOn)continue;
+    const isSun=m.kind==='sun';
+    const dx2=isSun?S.sunDX:S.moonDX, dy2=isSun?S.sunDY:S.moonDY;
+    const m2={x:m.x+dx2,y:m.y+dy2,kind:m.kind};
+    hits.push({x:m2.x-8*bdp*ms,y:m2.y-8*bdp*ms,w:16*bdp*ms,h:16*bdp*ms,label:isSun?'Sun marker':'Moon marker',keys:isSun?['sunOn','markerStyle','markerSize','suppressR','edgeMargin','sunC','sunDX','sunDY']:['moonOn','markerStyle','markerSize','suppressR','edgeMargin','moonC','moonDX','moonDY'],
+      drag:[{p:isSun?'sunDX':'moonDX',axis:'x',s:1,min:-150,max:150,step:1},{p:isSun?'sunDY':'moonDY',axis:'y',s:1,min:-150,max:150,step:1}]});
+    if(S.markerStyle==='dot'){
+      ctx.fillStyle=m.kind==='sun'?S.sunC:S.moonC;
+      ctx.beginPath();ctx.arc(m2.x,m2.y,(m.kind==='sun'?3.5:3)*bdp*ms/1.5,0,7);ctx.fill();
+    } else if(S.markerStyle==='ring'){
+      ctx.strokeStyle=m.kind==='sun'?S.sunC:S.moonC;ctx.lineWidth=1.5*bdp;
+      ctx.beginPath();ctx.arc(m2.x,m2.y,(m.kind==='sun'?3.2:2.8)*bdp*ms,0,7);ctx.stroke();
+    } else {
+      if(m.kind==='sun'){
+        const sr=3.5*bdp*ms;
+        ctx.fillStyle=S.sunC;ctx.beginPath();ctx.arc(m2.x,m2.y,sr,0,7);ctx.fill();
+        ctx.strokeStyle=S.sunC;ctx.lineWidth=1.8*bdp;
+        for(let a=0;a<8;a++){const an=a*Math.PI/4,r1=sr+1.5*bdp,r2=sr+3.5*bdp;
+          ctx.beginPath();ctx.moveTo(m2.x+r1*Math.cos(an),m2.y+r1*Math.sin(an));
+          ctx.lineTo(m2.x+r2*Math.cos(an),m2.y+r2*Math.sin(an));ctx.stroke();}
+      } else {
+        const mr=3.5*bdp*ms;
+        ctx.save();ctx.beginPath();ctx.arc(m2.x,m2.y,mr,0,7);ctx.clip();
+        ctx.fillStyle=S.moonC;ctx.fillRect(m2.x-mr,m2.y-mr,2*mr,2*mr);
+        ctx.globalCompositeOperation='destination-out';
+        ctx.beginPath();ctx.arc(m2.x+0.9*mr,m2.y-0.15*mr,mr,0,7);ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  // now line + dot + tag
+  if(S.nowLine){
+    ctx.strokeStyle=S.nowC;ctx.lineWidth=1.4*bdp/1.5;ctx.setLineDash([8,6]);
+    ctx.beginPath();ctx.moveTo(nx,chartY+padT);ctx.lineTo(nx,chartY+padT+chH);ctx.stroke();ctx.setLineDash([]);
+    hits.push({x:nx-6,y:chartY+padT,w:12,h:chH,label:'Now line',keys:['nowLine','nowC','pastH'],drag:'nowline'});
+  }
+  const ny=Yof(heightAt(now)*UNIT);
+  if(S.nowDot){
+    if(S.halo){ctx.fillStyle=hexA(S.nowC,.25);ctx.beginPath();ctx.arc(nx,ny,4.2*bdp,0,7);ctx.fill();}
+    ctx.fillStyle=S.nowC;ctx.beginPath();ctx.arc(nx,ny,2.3*bdp,0,7);ctx.fill();
+    hits.push({x:nx-6*bdp,y:ny-6*bdp,w:12*bdp,h:12*bdp,label:'Now dot',keys:['nowDot','halo','nowC']});
+  }
+  if(S.nowTag){ctx.font=fLbl;ctx.fillStyle=S.nowC;ctx.textAlign='left';
+    const nw2=ctx.measureText('Now').width;
+    const tX=nx+5*bdp+S.nowTagDX, tY=chartY+padT+2*bdp+lsz*0.7+S.nowTagDY;
+    ctx.fillText('Now',tX,tY);
+    hits.push({x:tX,y:tY-lsz,w:nw2,h:lsz*1.3,label:'"Now" tag',keys:['nowTag','nowC','lblSize','nowTagDX','nowTagDY'],
+      drag:[{p:'nowTagDX',axis:'x',s:1,min:-400,max:400,step:1},{p:'nowTagDY',axis:'y',s:1,min:-400,max:400,step:1}]});}
+
+  // ---------- header ----------
+  if(S.layout==='overlay'){
+    const g=ctx.createLinearGradient(0,chartY,0,chartY+S.scrimH);
+    g.addColorStop(0,`rgba(27,13,21,${S.scrimA})`);g.addColorStop(1,'rgba(27,13,21,0)');
+    ctx.fillStyle=g;ctx.fillRect(0,chartY,W,S.scrimH);
+    hits.push({x:0,y:chartY,w:W,h:S.scrimH,label:'Header scrim',keys:['scrimH','scrimA','layout'],low:true,
+      drag:[{p:'scrimH',axis:'y',s:1,min:0,max:400,step:2}]});
+  }
+  ctx.textAlign='left';ctx.textBaseline='alphabetic';
+  const hx=ox+S.headerPadX, baseY=oy+S.locSize*dp/2.2+S.hdrDY;
+  const nextE=EVENTS.find(e=>e.epochMillis>now);
+  let tx=hx;
+  if(S.showLoc){
+    ctx.font=fLoc;ctx.fillStyle=S.text;
+    const lw=ctx.measureText('Puerto Penasco').width;
+    ctx.fillText('Puerto Penasco',tx,baseY);
+    hits.push({x:tx,y:baseY-S.locSize*dp/2.2,w:lw,h:S.locSize*dp/2.2*1.3,label:'Location text',keys:['showLoc','locSize','headerPadX','hdrDY','text'],
+      drag:[{p:'headerPadX',axis:'x',s:1,min:-100,max:600,step:2},{p:'hdrDY',axis:'y',s:1,min:-100,max:300,step:1}]});
+    tx+=lw;
+  }
+  if(nextE&&S.showNext){
+    const mins=Math.floor((nextE.epochMillis-now)/60000);
+    const cd=mins>=60?`${Math.floor(mins/60)}h ${mins%60}m`:`${mins}m`;
+    ctx.font=fSub;ctx.fillStyle=subC;
+    const sep=S.showLoc?'   \u00b7   ':'';
+    const nt=`${sep}${nextE.type==='HIGH'?'High':'Low'} ${tstr(nextE.epochMillis)} \u00b7 ${cd}`;
+    const ntw=ctx.measureText(nt).width;
+    ctx.fillText(nt,tx,baseY);
+    hits.push({x:tx,y:baseY-S.subSize*dp/2.4,w:ntw,h:S.subSize*dp/2.4*1.3,label:'Next-tide text',keys:['showNext','subSize','headerPadX','hdrDY','text'],
+      drag:[{p:'headerPadX',axis:'x',s:1,min:-100,max:600,step:2},{p:'hdrDY',axis:'y',s:1,min:-100,max:300,step:1}]});
+  }
+  if(S.showMetric||S.showIcons){
+    const nowH=heightAt(now)*UNIT, falling=nextE&&nextE.type==='LOW';
+    let xR=W-S.iconEdge*dp;
+    if(S.showIcons){
+      ctx.font=fIco;ctx.fillStyle=S.text;
+      const icoY=oy+S.iconDY+S.iconSize*dp/2.4*0.8+6, icoTop=icoY-S.iconSize*dp/2.4, icoH=S.iconSize*dp/2.4*1.3;
+      const idrag=[{p:'iconDX',axis:'x',s:1,min:-300,max:300,step:1},{p:'iconDY',axis:'y',s:1,min:-300,max:300,step:1}];
+      const ikeys=['showIcons','iconSize','iconGap','iconEdge','iconDX','iconDY'];
+      const gw=ctx.measureText('\u2699').width;
+      xR-=gw;ctx.fillText('\u2699',xR+S.iconDX,icoY);
+      hits.push({x:xR+S.iconDX,y:icoTop,w:gw,h:icoH,label:'Settings icon',keys:ikeys,drag:idrag});
+      xR-=S.iconGap*dp/2.4;
+      const rw=ctx.measureText('\u21bb').width;
+      xR-=rw;ctx.fillText('\u21bb',xR+S.iconDX,icoY);
+      hits.push({x:xR+S.iconDX,y:icoTop,w:rw,h:icoH,label:'Refresh icon',keys:ikeys,drag:idrag});
+      xR-=S.iconGap*dp/2.4;
+    }
+    if(S.showMetric){
+      ctx.font=fBig;const num=nowH.toFixed(2),nw=ctx.measureText(num).width;
+      ctx.font=fUnit;const uw=ctx.measureText(' '+S.unit).width;
+      const tw=10*dp/2.4*S.arrowSize, th=9*dp/2.4*S.arrowSize;
+      const tx=xR-nw-uw-tw-3+S.metricDX;
+      const mbY=oy+S.metricDY+S.metricSize*dp/2.4*0.8+4;
+      const mdrag=[{p:'metricDX',axis:'x',s:1,min:-300,max:300,step:1},{p:'metricDY',axis:'y',s:1,min:-300,max:300,step:1}];
+      // direction triangle — own element, vertically centered on the digits
+      const cy=mbY-(S.metricSize*dp/2.4)*0.32;
+      ctx.fillStyle=S.graph;ctx.beginPath();
+      if(falling){ctx.moveTo(tx,cy-th/2);ctx.lineTo(tx+tw,cy-th/2);ctx.lineTo(tx+tw/2,cy+th/2);}
+      else{ctx.moveTo(tx,cy+th/2);ctx.lineTo(tx+tw,cy+th/2);ctx.lineTo(tx+tw/2,cy-th/2);}
+      ctx.fill();
+      hits.push({x:tx-2,y:cy-th/2-2,w:tw+4,h:th+4,label:'Tide direction arrow',keys:['arrowSize','graph','metricDX','metricDY'],drag:mdrag});
+      ctx.font=fBig;ctx.fillText(num,tx+tw+3,mbY);
+      ctx.font=fUnit;ctx.fillText(' '+S.unit,tx+tw+3+nw,mbY);
+      hits.push({x:tx+tw+3,y:mbY-S.metricSize*dp/2.4,w:nw+uw,h:S.metricSize*dp/2.4*1.3,label:'Current height metric',keys:['showMetric','metricSize','unitSize','iconEdge','unit','metricDX','metricDY'],
+        drag:mdrag});
+    }
+  }
+  ctx.restore();
+  if(editOn&&hovHit&&hovHit!==selHit&&hovHit.drag){
+    ctx.save();ctx.strokeStyle='rgba(255,213,79,.55)';ctx.lineWidth=1.5;
+    ctx.strokeRect(hovHit.x+1,hovHit.y+1,Math.max(4,hovHit.w-2),Math.max(4,hovHit.h-2));ctx.restore();
+  }
+  const bx=selHits.length?selHits:(selHit?[selHit]:[]);
+  for(const h of bx)drawHitBox(h,h===selHit);
+  refreshLayers();
+}
+
+// ---------- controls ----------
+const GROUPS=[
+ ['Window',[['pastH','Past hours',0,12,.5],['spanH','Total span (h)',24,72,2],['drawPast','Draw past curve',0,1,1]]],
+ ['Widget size',[['W','Width px',900,1800,10],['H','Height px',200,700,5],['cornerR','Corner radius',0,80,2]]],
+ ['Outer padding',[['padX','Side padding',0,60,1],['padTop','Top padding',0,60,1],['padBot','Bottom padding',0,60,1],['spacer','Header gap',0,40,1]]],
+ ['Chart padding',[['padT','Label band top',0,140,1],['padB','Day-label band',0,120,1],['dayBase','Date bottom offset',0,30,1]]],
+ ['Labels',[['lblSize','Small text',8,30,.5],['extSize','Extrema text',8,30,.5],['lblAlpha','Dim label alpha',.3,1,.02],['yTicks','Y tick labels',0,1,1],['dayLabels','Day labels',0,1,1],['lblDX','All labels X',-300,300,1],['lblDY','All labels Y',-300,300,1],['hiDX','High labels X',-300,300,1],['hiDY','High labels Y',-300,300,1],['loDX','Low labels X',-300,300,1],['loDY','Low labels Y',-300,300,1]]],
+ ['Wave',[['zoom','Vertical zoom',.7,1.3,.01],['yPad','Y range padding',0,.2,.01],['strokeW','Stroke width',1,6,.1],['fillTop','Fill alpha top',0,1,.02],['fillBot','Fill alpha bottom',0,1,.02],['showFill','Show fill',0,1,1],['showLine','Show stroke',0,1,1]]],
+ ['Now',[['nowLine','Dashed line',0,1,1],['nowDot','Dot',0,1,1],['halo','Halo',0,1,1],['nowTag','"Now" tag',0,1,1],['pastDim','Past dim',0,.8,.02],['nowTagDX','Now tag X',-200,200,1],['nowTagDY','Now tag Y',-200,200,1]]],
+ ['Shading & grid',[['nightA','Night band dim',0,.6,.02],['gridA','Gridline alpha',0,.5,.02],['divA','Day divider alpha',0,.6,.02]]],
+ ['Markers',[['sunOn','Sun icons',0,1,1],['moonOn','Moon icons',0,1,1],['markerSize','Marker size',.5,2,.05],['suppressR','Dodge near extrema',0,20,1],['edgeMargin','Edge margin',0,20,1],['sunDX','Sun icons X',-150,150,1],['sunDY','Sun icons Y',-150,150,1],['moonDX','Moon icons X',-150,150,1],['moonDY','Moon icons Y',-150,150,1]]],
+ ['Header',[['headerPadX','Header left pad',0,80,1],['hdrDY','Header Y',-100,300,1],['metricDX','Metric X',-300,300,1],['metricDY','Metric Y',-300,300,1],['iconDX','Icons X',-300,300,1],['iconDY','Icons Y',-300,300,1],['scrimH','Scrim height',0,200,2],['scrimA','Scrim alpha',0,1,.02],['locSize','Location size',10,32,.5],['subSize','Subtitle size',8,28,.5],['metricSize','Metric size',12,40,.5],['unitSize','Unit size',8,24,.5],['arrowSize','Arrow size',0.3,8,.1],['iconSize','Icon size',12,60,1],['iconGap','Icon gap',0,60,1],['iconEdge','Icon edge margin',0,40,1],['showLoc','Show location',0,1,1],['showNext','Show next tide',0,1,1],['showMetric','Show metric',0,1,1],['showIcons','Show icons',0,1,1]]],
+];
+
+const ctl=document.getElementById('controls');
+for(const [name,rows] of GROUPS){
+  const fs=document.createElement('fieldset');const lg=document.createElement('legend');lg.textContent=name;fs.appendChild(lg);
+  for(const [k,label,min,max,step] of rows){
+    const row=document.createElement('div');row.className='row';rowEls[k]=row;
+    const l=document.createElement('label');l.textContent=label;row.appendChild(l);
+    if(step===1&&max===1){
+      const cb=document.createElement('input');cb.type='checkbox';cb.checked=!!S[k];
+      cb.oninput=()=>{S[k]=cb.checked?1:0;commit();render();};row.appendChild(cb);
+    } else {
+      const r=document.createElement('input');r.type='range';r.min=min;r.max=max;r.step=step;r.value=S[k];
+      const v=document.createElement('input');v.type='number';v.className='val';v.step=step;v.value=S[k];v.dataset.tip='Type any value — not limited to the slider range';
+      r.oninput=()=>{S[k]=parseFloat(r.value);v.value=r.value;render();};
+      r.onchange=()=>commit();
+      v.onchange=()=>{const n=parseFloat(v.value);if(!isNaN(n)){S[k]=n;r.value=n;v.value=n;commit();render();}};
+      row.appendChild(r);row.appendChild(v);
+    }
+    fs.appendChild(row);
+  }
+  ctl.appendChild(fs);
+}
+
+// ---------- layers ----------
+const LAYERS=[
+ {n:'Icons',m:h=>h.label==='Refresh icon'||h.label==='Settings icon',vis:'showIcons'},
+ {n:'Metric',m:h=>h.label==='Current height metric'||h.label==='Tide direction arrow',vis:'showMetric'},
+ {n:'Header text',m:h=>h.label==='Location text'||h.label==='Next-tide text'},
+ {n:'Header scrim',m:h=>h.label==='Header scrim'},
+ {n:'"Now" tag',m:h=>h.label==='"Now" tag',vis:'nowTag'},
+ {n:'Now dot',m:h=>h.label==='Now dot',vis:'nowDot'},
+ {n:'Now line',m:h=>h.label==='Now line',vis:'nowLine'},
+ {n:'Moon markers',m:h=>h.label==='Moon marker',vis:'moonOn'},
+ {n:'Sun markers',m:h=>h.label==='Sun marker',vis:'sunOn'},
+ {n:'High tide labels',m:h=>h.label.indexOf('High tide label')>=0},
+ {n:'Low tide labels',m:h=>h.label.indexOf('Low tide label')>=0},
+ {n:'Tide points',m:h=>h.label.indexOf('tide point')>=0},
+ {n:'Day labels',m:h=>h.label==='Day label',vis:'dayLabels'},
+ {n:'Tide curve',m:h=>h.label==='Tide curve / fill'},
+ {n:'Past dim',m:h=>h.label==='Past-dim strip'},
+ {n:'Night bands',m:h=>h.label==='Night band'},
+ {n:'Y ticks',m:h=>h.label==='Y tick label',vis:'yTicks'},
+ {n:'Day dividers',m:h=>h.label==='Day divider'},
+ {n:'Background',m:h=>h.label==='Widget background'},
+];
+const layerFs=document.createElement('fieldset');
+{const l=document.createElement('legend');l.textContent='Layers';layerFs.appendChild(l);}
+const layerList=document.createElement('div');layerList.id='layerList';layerFs.appendChild(layerList);
+for(const l of LAYERS){
+  const row=document.createElement('div');row.className='lyr';l.row=row;row.dataset.tip='Select layer — outlines all its elements'+(l.vis?' · checkbox toggles visibility':'');
+  const nm=document.createElement('span');nm.textContent=l.n;row.appendChild(nm);
+  const cnt=document.createElement('span');cnt.className='cnt';row.appendChild(cnt);l.cnt=cnt;
+  if(l.vis){const eye=document.createElement('input');eye.type='checkbox';eye.className='eye';eye.dataset.tip='Toggle layer visibility';l.eye=eye;
+    eye.onclick=e=>{e.stopPropagation();S[l.vis]=eye.checked?1:0;commit();persistReload();};
+    row.appendChild(eye);}
+  row.onclick=()=>{
+    const mem=hits.filter(l.m);
+    if(!mem.length){document.getElementById('status').textContent=l.n+' — nothing visible right now';return;}
+    setSel(mem[mem.length-1],mem);flashControls(selHit);
+    document.getElementById('status').textContent=l.n+' — '+mem.length+' element'+(mem.length===1?'':'s');
+    render();
+  };
+  layerList.appendChild(row);
+}
+ctl.insertBefore(layerFs,ctl.firstChild);
+function refreshLayers(){
+  for(const l of LAYERS){
+    const n=hits.filter(l.m).length;
+    l.cnt.textContent=n>1?('×'+n):(n?'':'·');
+    l.row.classList.toggle('on',selHits.length>0&&selHits.every(h=>l.m(h)));
+    if(l.eye)l.eye.checked=!!S[l.vis];
+  }
+}
+// selects
+function selFieldset(title,key,options){
+  const fs=document.createElement('fieldset');const lg=document.createElement('legend');lg.textContent=title;fs.appendChild(lg);
+  rowEls[key]=fs;
+  const seg=document.createElement('div');seg.className='seg';
+  for(const o of options){
+    const b=document.createElement('button');b.textContent=o;b.dataset.k=key;b.dataset.v=o;
+    if(S[key]===o)b.classList.add('on');
+    b.onclick=()=>{S[key]=o;seg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.v===o));
+      if(key==='theme'){S.bg=THEMES[o].bg;S.text=THEMES[o].text;S.graph=THEMES[o].graph;buildColors();}
+      commit();render();};
+    seg.appendChild(b);
+  }
+  fs.appendChild(seg);ctl.appendChild(fs);
+}
+selFieldset('Theme','theme',Object.keys(THEMES));
+selFieldset('Header layout','layout',['overlay','stacked']);
+selFieldset('Marker style','markerStyle',['dot','ring','icon']);
+selFieldset('Units','unit',['ft','m']);
+selFieldset('Time format','timeFmt',['12','24']);
+
+// colors
+const cfs=document.createElement('fieldset');{const l=document.createElement('legend');l.textContent='Colors';cfs.appendChild(l);}
+function buildColors(){
+  cfs.querySelectorAll('.row').forEach(r=>r.remove());
+  for(const [k,label] of [['bg','Background'],['text','Text'],['graph','Curve'],['nowC','Now line'],['sunC','Sun'],['moonC','Moon']]){
+    const row=document.createElement('div');row.className='row';rowEls[k]=row;
+    const l=document.createElement('label');l.textContent=label;row.appendChild(l);
+    const c=document.createElement('input');c.type='color';c.value=S[k];
+    c.oninput=()=>{S[k]=c.value;S.theme='custom';render();};
+    c.onchange=()=>commit();row.appendChild(c);
+    cfs.appendChild(row);
+  }
+}
+buildColors();ctl.appendChild(cfs);
+
+// presets
+function persistReload(){ location.hash=encodeURIComponent(JSON.stringify(S)); location.reload(); }
+const pr=document.getElementById('presets');
+for(const n of Object.keys(PRESETS)){
+  const b=document.createElement('button');b.textContent=n;
+  b.onclick=()=>{S=JSON.parse(JSON.stringify(PRESETS[n]));commit();persistReload();};
+  pr.appendChild(b);
+}
+
+// ---------- named profiles (localStorage) ----------
+function loadProfiles(){ try{return JSON.parse(localStorage.getItem('nt_profiles')||'{}')}catch(e){return{}} }
+function saveProfiles(p){ localStorage.setItem('nt_profiles',JSON.stringify(p)); }
+const pname=document.getElementById('pname'), psave=document.getElementById('psave'), plist=document.getElementById('plist');
+function rebuildProfiles(){
+  plist.innerHTML='';
+  const ps=loadProfiles(), names=Object.keys(ps);
+  if(!names.length){const s=document.createElement('span');s.style.color='var(--dim)';s.style.fontSize='12px';s.textContent='none saved yet';plist.appendChild(s);return;}
+  for(const n of names){
+    const b=document.createElement('button');b.textContent=n;b.dataset.tip='Load "'+n+'"';
+    b.onclick=()=>{S=Object.assign(JSON.parse(JSON.stringify(DEF)),ps[n]);commit();persistReload();};
+    const x=document.createElement('button');x.textContent='×';x.dataset.tip='Delete "'+n+'"';x.style.padding='4px 7px';
+    x.onclick=()=>{const p=loadProfiles();delete p[n];saveProfiles(p);rebuildProfiles();
+      document.getElementById('status').textContent='Deleted profile "'+n+'"';};
+    plist.appendChild(b);plist.appendChild(x);
+  }
+}
+psave.onclick=()=>{
+  const n=pname.value.trim()||('design '+new Date().toLocaleTimeString());
+  const p=loadProfiles();p[n]=JSON.parse(JSON.stringify(S));saveProfiles(p);
+  pname.value='';rebuildProfiles();
+  document.getElementById('status').textContent='Saved profile "'+n+'"';
+};
+pname.onkeydown=e=>{if(e.key==='Enter')psave.click();};
+rebuildProfiles();
+
+// export / import
+function exportCfg(approved){
+  const out=approved?Object.assign({approved:true},S):S;
+  const t=document.getElementById('cfgtext');t.value=JSON.stringify(out,null,1);
+  t.select();navigator.clipboard?.writeText(t.value);
+}
+document.getElementById('copy').onclick=()=>{
+  exportCfg(false);
+  document.getElementById('status').textContent='Config copied — paste it to Devin.';
+};
+document.getElementById('approve').onclick=()=>{
+  exportCfg(true);
+  document.getElementById('status').textContent='APPROVED — config copied to clipboard. Paste it to Devin to implement.';
+};
+document.getElementById('undo').onclick=()=>jump(-1);
+document.getElementById('redo').onclick=()=>jump(1);
+let selHits=[];
+function setSel(h,members){selHit=h;selHits=members||(h?[h]:[]);
+  if(h)sessionStorage.setItem('nt_sel',JSON.stringify({label:h.label,cx:h.x+h.w/2,cy:h.y+h.h/2}));
+  else sessionStorage.removeItem('nt_sel');}
+// status line: messages auto-revert to the hint text
+const statusEl=document.getElementById('status');
+const HINT_HTML=statusEl.innerHTML, HINT_TEXT=HINT_HTML.replace(/<[^>]+>/g,'');
+let statusT=null, tipEl=null;
+new MutationObserver(()=>{clearTimeout(statusT);
+  statusT=setTimeout(()=>{if(!tipEl&&statusEl.textContent!==HINT_TEXT)statusEl.innerHTML=HINT_HTML;},7000);
+}).observe(statusEl,{childList:true,characterData:true,subtree:true});
+
+// instant status-line tooltips: hover any [data-tip] element
+document.addEventListener('mouseover',e=>{
+  const t=e.target.closest('[data-tip]');
+  if(t===tipEl)return;
+  tipEl=t;
+  if(t)statusEl.textContent=t.dataset.tip;
+  else statusEl.innerHTML=HINT_HTML;
+});
+document.documentElement.addEventListener('mouseleave',()=>{tipEl=null;statusEl.innerHTML=HINT_HTML;});
+
+// reserve exactly the taskbar's height — no dead strip below the canvas
+const tbar=document.getElementById('taskbar');
+function fitBars(){const h=tbar.offsetHeight;
+  document.body.style.paddingBottom=h+'px';
+  document.getElementById('panel').style.maxHeight='calc(100vh - '+h+'px)';}
+new ResizeObserver(fitBars).observe(tbar);fitBars();
+
+const ib=document.getElementById('inspect');
+ib.onclick=()=>{inspectOn=!inspectOn;ib.classList.toggle('on',inspectOn);
+  if(inspectOn&&editOn){editOn=false;document.getElementById('move').classList.remove('on');hovHit=null;}
+  cv.style.cursor=inspectOn?'crosshair':(editOn?'default':'grab');
+  sessionStorage.setItem('nt_tool',inspectOn?'inspect':(editOn?'move':''));
+  if(!inspectOn){setSel(null);render();}
+  else document.getElementById('status').textContent='Inspect on — click any element';
+};
+document.getElementById('apply').onclick=()=>{
+  try{Object.assign(S,JSON.parse(document.getElementById('cfgtext').value));commit();persistReload();}
+  catch(e){alert('bad JSON');}
+};
+document.getElementById('reset').onclick=()=>{S=JSON.parse(JSON.stringify(DEF));commit();persistReload();};
+
+// ---------- zoom & pan ----------
+let vz=1,vtx=0,vty=0,px0=0,py0=0;
+const wrap=document.getElementById('cvwrap'), zoomlvl=document.getElementById('zoomlvl');
+function applyView(){
+  cv.style.transform=`translate(${vtx}px,${vty}px) scale(${vz})`;
+  zoomlvl.textContent=Math.round(vz*100)+'%';
+}
+function fitView(){
+  const wr=wrap.getBoundingClientRect();
+  vz=Math.min(1,Math.min(wr.width/cv.width,wr.height/cv.height)*0.92);
+  vtx=(wr.width-cv.width*vz)/2; vty=(wr.height-cv.height*vz)/2;
+  applyView();
+}
+function resetView(){fitView();}
+wrap.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const wr=wrap.getBoundingClientRect();
+  const px=e.clientX-wr.left, py=e.clientY-wr.top;
+  const nz=Math.max(.3,Math.min(6,vz*(e.deltaY<0?1.12:1/1.12)));
+  vtx=px-(px-vtx)*(nz/vz); vty=py-(py-vty)*(nz/vz); vz=nz;
+  applyView();
+},{passive:false});
+wrap.addEventListener('dblclick',e=>{
+  if(editOn){
+    const [mx,my]=canvasXY(e);
+    const h=pickHit(mx,my);
+    if(h&&h.drag){
+      const specs=(e.altKey&&h.altDrag)?h.altDrag:h.drag;
+      let cleared=false;
+      if(Array.isArray(specs))for(const d of specs){
+        if(d.dict){if(S[d.dict][d.id]){delete S[d.dict][d.id];cleared=true;}}
+        else if(S[d.p]!==DEF[d.p]){S[d.p]=DEF[d.p];cleared=true;}
+      }
+      if(cleared){document.getElementById('status').textContent='Reset '+h.label+(e.altKey?' (this one only)':'');commit();persistReload();return;}
+    }
+  }
+  resetView();
+});
+zoomlvl.addEventListener('click',resetView);
+zoomlvl.addEventListener('mousedown',e=>e.stopPropagation());
+addEventListener('resize',fitView);
+
+// ---------- hit picking (shared by inspect + move) ----------
+function pickHit(mx,my){
+  const inbox=h=>mx>=h.x&&mx<=h.x+h.w&&my>=h.y&&my<=h.y+h.h;
+  for(let i=hits.length-1;i>=0;i--)if(!hits[i].low&&inbox(hits[i]))return hits[i];
+  for(let i=hits.length-1;i>=0;i--)if(inbox(hits[i]))return hits[i];
+  return null;
+}
+function canvasXY(e){
+  const r=cv.getBoundingClientRect();
+  return [(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height];
+}
+
+// ---------- move mode ----------
+let editOn=false, hovHit=null, drag=null;
+const mb=document.getElementById('move');
+mb.onclick=()=>{editOn=!editOn;mb.classList.toggle('on',editOn);
+  if(editOn&&inspectOn){inspectOn=false;ib.classList.remove('on');setSel(null);}
+  cv.style.cursor=editOn?'default':(inspectOn?'crosshair':'grab');
+  sessionStorage.setItem('nt_tool',editOn?'move':(inspectOn?'inspect':''));
+  if(!editOn){hovHit=null;render();}
+  else document.getElementById('status').textContent='Move on — drag moves element groups · Alt = just this one · arrows nudge · dblclick resets';
+};
+
+wrap.addEventListener('mousedown',e=>{
+  const [mx,my]=canvasXY(e);
+  if(inspectOn){
+    setSel(pickHit(mx,my));
+    if(selHit)flashControls(selHit);
+    else document.getElementById('status').textContent='Nothing there — click an element';
+    render();return;
+  }
+  if(editOn){
+    const h=pickHit(mx,my);
+    setSel(h);
+    if(h&&h.drag){
+      const bdp=(S.W-2*S.padX)/400, plotL=S.padX+2*bdp, plotW=S.W-S.padX-plotL;
+      if(h.drag==='nowline'){drag={kind:'now'};}
+      else{
+        const specs=(e.altKey&&h.altDrag)?h.altDrag:h.drag;
+        const orig={};
+        for(const d of specs){
+          if(d.dict){const o=S[d.dict][d.id]||{dx:0,dy:0};orig[d.dict+':'+d.id]={dx:o.dx,dy:o.dy};}
+          else orig[d.p]=S[d.p];
+        }
+        drag={kind:'el',hit:h,mx0:mx,my0:my,orig,specs};
+      }
+      cv.style.cursor='move';render();return;
+    }
+    render();return; // selection only — never pan in Move mode
+  }
+  drag={kind:'pan'};px0=e.clientX;py0=e.clientY;cv.style.cursor='grabbing';
+});
+
+addEventListener('mousemove',e=>{
+  const [mx,my]=canvasXY(e);
+  if(drag){
+    if(drag.kind==='pan'){vtx+=e.clientX-px0;vty+=e.clientY-py0;px0=e.clientX;py0=e.clientY;applyView();return;}
+    if(drag.kind==='now'){
+      const bdp=(S.W-2*S.padX)/400, plotL=S.padX+2*bdp, plotW=S.W-S.padX-plotL;
+      S.pastH=Math.max(0,Math.min(12,(mx-plotL)/plotW*S.spanH));render();return;
+    }
+    if(drag.kind==='el'){
+      const dx=mx-drag.mx0, dy=my-drag.my0;
+      for(const d of drag.specs){
+        if(d.dict){const o=S[d.dict][d.id]||(S[d.dict][d.id]={dx:0,dy:0});
+          const o0=drag.orig[d.dict+':'+d.id];o.dx=o0.dx+dx;o.dy=o0.dy+dy;}
+        else{const delta=(d.axis==='x'?dx:dy)*d.s;
+          S[d.p]=Math.max(d.min??-1e9,Math.min(d.max??1e9,drag.orig[d.p]+delta));}
+      }
+      render();return;
+    }
+  }
+  if(editOn){
+    const h=pickHit(mx,my);
+    if(h!==hovHit){hovHit=h;render();}
+    cv.style.cursor=h&&h.drag?'move':'default';
+  }
+});
+
+addEventListener('mouseup',()=>{
+  cv.style.cursor=editOn?'default':(inspectOn?'crosshair':'grab');
+  if(!drag)return;
+  const was=drag.kind;drag=null;
+  if(was==='pan')return;                       // pan is view-only, not part of the config
+  commit();persistReload();
+});
+
+render();
+
+// restore tool + selection across reloads
+const savedTool=sessionStorage.getItem('nt_tool');
+if(savedTool==='inspect'&&!inspectOn)ib.click();
+else if(savedTool==='move'&&!editOn)mb.click();
+try{const s=JSON.parse(sessionStorage.getItem('nt_sel')||'null');
+  if(s){let best=null,bd=1e9;
+    for(const h of hits){if(h.label!==s.label)continue;
+      const d=Math.hypot(h.x+h.w/2-s.cx,h.y+h.h/2-s.cy);if(d<bd){bd=d;best=h;}}
+    if(best&&bd<80){selHit=best;render();}}
+}catch(e){}
+</script>
+</body>
+</html>
