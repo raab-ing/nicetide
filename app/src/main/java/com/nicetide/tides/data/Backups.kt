@@ -6,9 +6,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.intOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -34,14 +32,12 @@ object Emsc {
             System.currentTimeMillis() - 7 * 86400_000L)
             .atOffset(ZoneOffset.UTC).format(DateTimeFormatter.ISO_LOCAL_DATE)
         return runCatching {
-            val req = Request.Builder()
-                .url("https://www.seismicportal.eu/fdsnws/event/1/query" +
+            val body = fetchText(http,
+                "https://www.seismicportal.eu/fdsnws/event/1/query" +
                     "?format=json&limit=40&minmag=4&orderby=time" +
                     "&lat=$lat&lon=$lon&maxradiuskm=800&start=$start")
-                .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return emptyList()
-                json.parseToJsonElement(resp.body!!.string())
+                ?: return emptyList()
+            json.parseToJsonElement(body)
                     .jsonObject["features"]?.jsonArray?.mapNotNull { feat ->
                         val f = feat.jsonObject
                         val p = f["properties"]?.jsonObject
@@ -74,8 +70,7 @@ object Emsc {
                             magType = p["magtype"]?.jsonPrimitive
                                 ?.contentOrNull ?: "",
                         )
-                    }
-            }?.sortedBy {
+                    }?.sortedBy {
                 NoaaCoOps.distanceKm(lat, lon, it.lat, it.lon)
             }?.take(limit) ?: emptyList()
         }.getOrDefault(emptyList())
@@ -89,29 +84,23 @@ object GfzKp {
 
     fun toSpaceWeather(http: OkHttpClient, json: Json): SpaceWeather? {
         val today = LocalDate.now(ZoneOffset.UTC)
-        val req = Request.Builder()
-            .url("https://kp.gfz.de/app/json/" +
-                "?start=${today.minusDays(2)}T00:00:00Z" +
-                "&end=${today}T23:59:59Z&index=Kp")
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
         return runCatching {
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                val o = json.parseToJsonElement(
-                    resp.body?.string() ?: return@use null).jsonObject
-                val kps = o["Kp"]?.jsonArray ?: return@use null
-                val times = o["datetime"]?.jsonArray ?: return@use null
-                val kp = kps.lastOrNull()?.jsonPrimitive?.doubleOrNull
-                    ?: return@use null
-                val obs = runCatching {
-                    Instant.parse(
-                        times.lastOrNull()!!.jsonPrimitive.content)
-                        .toEpochMilli()
-                }.getOrDefault(0L)
-                // GFZ supplies Kp only — flare fields stay empty rather
-                // than fabricating a log we don't have
-                SpaceWeather(kp, Swpc.gScaleOf(kp), null, 0, kp, obs)
-            }
+            val o = fetchJsonObject(http, json,
+                "https://kp.gfz.de/app/json/" +
+                    "?start=${today.minusDays(2)}T00:00:00Z" +
+                    "&end=${today}T23:59:59Z&index=Kp") ?: return@runCatching null
+            val kps = o["Kp"]?.jsonArray ?: return@runCatching null
+            val times = o["datetime"]?.jsonArray ?: return@runCatching null
+            val kp = kps.lastOrNull()?.jsonPrimitive?.doubleOrNull
+                ?: return@runCatching null
+            val obs = runCatching {
+                Instant.parse(
+                    times.lastOrNull()!!.jsonPrimitive.content)
+                    .toEpochMilli()
+            }.getOrDefault(0L)
+            // GFZ supplies Kp only — flare fields stay empty rather
+            // than fabricating a log we don't have
+            SpaceWeather(kp, Swpc.gScaleOf(kp), null, 0, kp, obs)
         }.getOrNull()
     }
 }
@@ -140,13 +129,10 @@ object Ndbc {
     ): Obs? = runCatching {
         val id = nearestStation(http, json, cacheDir, lat, lon)
             ?: return@runCatching null
-        val req = Request.Builder()
-            .url("https://www.ndbc.noaa.gov/data/realtime2/$id.txt")
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@runCatching null
-            parseRealtime(id, resp.body?.string() ?: return@runCatching null)
-        }
+        val body = fetchText(http,
+            "https://www.ndbc.noaa.gov/data/realtime2/$id.txt")
+            ?: return@runCatching null
+        parseRealtime(id, body)
     }.getOrNull()
 
     /** station_table.txt — pipe-delimited index, disk-cached 30 days. */
@@ -159,14 +145,9 @@ object Ndbc {
                 System.currentTimeMillis() - file.lastModified() <
                     30L * 24 * 3600_000) file.readText() else null
         }.getOrNull() ?: run {
-            val req = Request.Builder()
-                .url("https://www.ndbc.noaa.gov/data/stations/" +
-                    "station_table.txt")
-                .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-            runCatching {
-                http.newCall(req).execute().use { r ->
-                    if (r.isSuccessful) r.body?.string() else null }
-            }.getOrNull()?.also { runCatching { file.writeText(it) } }
+            fetchText(http, "https://www.ndbc.noaa.gov/data/stations/" +
+                "station_table.txt")
+                ?.also { runCatching { file.writeText(it) } }
         } ?: return null
         var best: String? = null
         var bestKm = Double.MAX_VALUE
@@ -230,13 +211,9 @@ object Ndbc {
 object Jtwc {
 
     private const val BASE = "https://www.metoc.navy.mil/jtwc"
-    private const val S3 = "https://s3.amazonaws.com/www.metoc.navy.mil/jtwc"
 
     fun fetch(http: OkHttpClient, json: Json): List<Storm> = runCatching {
-        val req = Request.Builder().url("$BASE/rss/jtwc.rss")
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        val rss = http.newCall(req).execute().use { r ->
-            if (r.isSuccessful) r.body?.string() else null } ?: return emptyList()
+        val rss = fetchText(http, "$BASE/rss/jtwc.rss") ?: return emptyList()
         // product links like products/wp2826web.txt — one per active storm
         val ids = Regex("""products/([a-z]{2}\d+)web\.txt""")
             .findAll(rss).map { it.groupValues[1] }.toSet()
@@ -246,11 +223,7 @@ object Jtwc {
     private fun parseWarning(http: OkHttpClient, id: String): Storm? =
         runCatching {
             val url = "$BASE/products/${id}web.txt"
-            val req = Request.Builder().url(url)
-                .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-            val txt = http.newCall(req).execute().use { r ->
-                if (r.isSuccessful) r.body?.string() else null }
-                ?: return@runCatching null
+            val txt = fetchText(http, url) ?: return@runCatching null
             // SUBJ/TROPICAL STORM 28W (TWENTYEIGHT) WARNING NR 013//
             val subj = Regex(
                 """SUBJ/(TROPICAL \w+|\w+ TYPHOON|SUPER TYPHOON)[^/]*?""" +
@@ -297,32 +270,28 @@ object Jtwc {
 object Nominatim {
 
     fun geocode(http: OkHttpClient, json: Json, query: String): TideLocation? {
-        val req = Request.Builder()
-            .url("https://nominatim.openstreetmap.org/search?format=json" +
-                "&limit=1&addressdetails=1&q=" +
-                java.net.URLEncoder.encode(query, "UTF-8"))
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
+        val url = "https://nominatim.openstreetmap.org/search?format=json" +
+            "&limit=1&addressdetails=1&q=" +
+            java.net.URLEncoder.encode(query, "UTF-8")
         return runCatching {
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                val r = json.parseToJsonElement(resp.body!!.string())
-                    .jsonArray.firstOrNull()?.jsonObject ?: return@use null
-                val lat = r["lat"]?.jsonPrimitive?.contentOrNull
-                    ?.toDoubleOrNull() ?: return@use null
-                val lon = r["lon"]?.jsonPrimitive?.contentOrNull
-                    ?.toDoubleOrNull() ?: return@use null
-                val display = r["display_name"]?.jsonPrimitive
-                    ?.contentOrNull ?: return@use null
-                val addr = r["address"]?.jsonObject
-                val country = addr?.get("country")?.jsonPrimitive
-                    ?.contentOrNull ?: ""
-                val name = display.substringBefore(",")
-                val slug = "geo-" + display.lowercase()
-                    .replace(Regex("[^a-z0-9]+"), "-").trim('-') +
-                    "-${(lat * 100).toInt()}x${(lon * 100).toInt()}"
-                TideLocation(slug, name, country,
-                    latitude = lat, longitude = lon, noTides = true)
-            }
+            val r = fetchText(http, url)
+                ?.let { json.parseToJsonElement(it).jsonArray }
+                ?.firstOrNull()?.jsonObject ?: return@runCatching null
+            val lat = r["lat"]?.jsonPrimitive?.contentOrNull
+                ?.toDoubleOrNull() ?: return@runCatching null
+            val lon = r["lon"]?.jsonPrimitive?.contentOrNull
+                ?.toDoubleOrNull() ?: return@runCatching null
+            val display = r["display_name"]?.jsonPrimitive
+                ?.contentOrNull ?: return@runCatching null
+            val addr = r["address"]?.jsonObject
+            val country = addr?.get("country")?.jsonPrimitive
+                ?.contentOrNull ?: ""
+            val name = display.substringBefore(",")
+            val slug = "geo-" + display.lowercase()
+                .replace(Regex("[^a-z0-9]+"), "-").trim('-') +
+                "-${(lat * 100).toInt()}x${(lon * 100).toInt()}"
+            TideLocation(slug, name, country,
+                latitude = lat, longitude = lon, noTides = true)
         }.getOrNull()
     }
 }
@@ -335,16 +304,10 @@ object Waqi {
     fun fetchAqi(http: OkHttpClient, json: Json,
         lat: Double, lon: Double, key: String,
     ): Double? = runCatching {
-        val req = Request.Builder()
-            .url("https://api.waqi.info/feed/geo:$lat;$lon/?token=$key")
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@runCatching null
-            val o = json.parseToJsonElement(
-                resp.body?.string() ?: return@runCatching null).jsonObject
-            o["data"]?.jsonObject?.get("aqi")?.jsonPrimitive
-                ?.contentOrNull?.toDoubleOrNull()
-        }
+        fetchJsonObject(http, json,
+            "https://api.waqi.info/feed/geo:$lat;$lon/?token=$key")
+            ?.get("data")?.jsonObject?.get("aqi")?.jsonPrimitive
+            ?.contentOrNull?.toDoubleOrNull()
     }.getOrNull()
 }
 
@@ -357,17 +320,14 @@ object Stormglass {
         lat: Double, lon: Double, key: String,
     ): List<TideEvent>? = runCatching {
         val now = Instant.now()
-        val req = Request.Builder()
-            .url("https://api.stormglass.io/v2/tide/extremes/point" +
+        val body = fetchText(http,
+            "https://api.stormglass.io/v2/tide/extremes/point" +
                 "?lat=$lat&lng=$lon" +
                 "&start=${now.minusSeconds(24 * 3600)}" +
-                "&end=${now.plusSeconds(13L * 24 * 3600)}")
-            .header("Authorization", key)
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@runCatching null
-            json.parseToJsonElement(
-                resp.body?.string() ?: return@runCatching null)
+                "&end=${now.plusSeconds(13L * 24 * 3600)}",
+            headers = arrayOf("Authorization" to key))
+            ?: return@runCatching null
+        json.parseToJsonElement(body)
                 .jsonObject["data"]?.jsonArray?.mapNotNull { el ->
                     val o = el.jsonObject
                     val type = when (
@@ -384,6 +344,5 @@ object Stormglass {
                     }.getOrNull() ?: return@mapNotNull null
                     TideEvent(type, t, h)
                 }?.sortedBy { it.epochMillis }
-        }
     }.getOrNull()?.takeIf { it.size >= 2 }
 }

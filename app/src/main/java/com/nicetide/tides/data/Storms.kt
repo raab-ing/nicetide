@@ -8,7 +8,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -82,12 +81,7 @@ object Nhc {
      *  both render "no active systems"). */
     fun fetch(http: OkHttpClient, json: Json): List<Storm> =
         runCatching {
-            val req = Request.Builder().url(URL)
-                .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return emptyList()
-                val root = json.parseToJsonElement(
-                    resp.body?.string() ?: return emptyList()).jsonObject
+            val root = fetchJsonObject(http, json, URL) ?: return emptyList()
                 root["activeStorms"]?.jsonArray?.mapNotNull { el ->
                     val s = el.jsonObject
                     val adv = s["publicAdvisory"]?.jsonObject
@@ -123,7 +117,6 @@ object Nhc {
                                 .let { it !is kotlinx.serialization.json.JsonNull },
                     )
                 } ?: emptyList()
-            }
         }.getOrDefault(emptyList())
 
     /**
@@ -241,12 +234,7 @@ object Nhc {
     fun fetchTrack(http: OkHttpClient, storm: Storm): List<TrackPoint>? =
         runCatching {
             if (storm.forecastUrl.isBlank()) return null
-            val req = Request.Builder().url(storm.forecastUrl)
-                .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-            val html = http.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) return null
-                r.body?.string() ?: return null
-            }
+            val html = fetchText(http, storm.forecastUrl) ?: return null
             val text = html.replace(Regex("<[^>]+>"), "\n")
                 .replace("&nbsp;", " ")
             parseTrack(text, storm.updatedMillis).takeIf { it.isNotEmpty() }

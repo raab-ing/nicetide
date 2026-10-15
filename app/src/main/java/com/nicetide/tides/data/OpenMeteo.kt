@@ -9,7 +9,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
@@ -363,12 +362,5 @@ object OpenMeteo {
         this[k]?.jsonPrimitive?.doubleOrNull
 
     private fun get(http: OkHttpClient, json: Json, url: String) =
-        runCatching {
-            val req = Request.Builder().url(url)
-                .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) null
-                else resp.body?.string()?.let { json.parseToJsonElement(it) }
-            }
-        }.getOrNull()
+        fetchJson(http, json, url)
 }

@@ -7,7 +7,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.time.Instant
 
 /**
@@ -70,14 +69,7 @@ object LaunchLibrary {
     /** Next launches at the US ranges, soonest first; empty on error —
      *  callers treat it as "nothing scheduled" and hide the card. */
     fun fetch(http: OkHttpClient, json: Json): List<RocketLaunch> =
-        runCatching {
-            val req = Request.Builder().url(URL)
-                .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return emptyList()
-                parse(resp.body?.string() ?: return emptyList(), json)
-            }
-        }.getOrDefault(emptyList())
+        fetchText(http, URL)?.let { parse(it, json) } ?: emptyList()
 
     /** Parse the LL2 `results` array — internal so tests can feed it a
      *  recorded response without the network. */

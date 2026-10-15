@@ -1,15 +1,14 @@
 package com.nicetide.tides.data
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.time.Instant
 import kotlin.math.abs
 
@@ -35,19 +34,10 @@ enum class WeatherSourceId(val label: String, val blurb: String) {
 
 object Nws {
 
-    private const val UA = "NiceTide/1.0 (tide app)"
 
     private fun get(http: OkHttpClient, json: Json, url: String): JsonObject? =
-        runCatching {
-            val req = Request.Builder().url(url)
-                .header("User-Agent", UA)
-                .header("Accept", "application/geo+json").build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@runCatching null
-                json.parseToJsonElement(
-                    resp.body?.string() ?: return@runCatching null).jsonObject
-            }
-        }.getOrNull()
+        fetchJsonObject(http, json, url,
+            headers = arrayOf("Accept" to "application/geo+json"))
 
     /** {validTime:"…/PT1H", value} series → hour-start → value. */
     private fun series(json: JsonObject?, key: String): List<Pair<Long, Double>> =
@@ -201,13 +191,8 @@ object Awc {
         val url = "https://aviationweather.gov/api/data/metar" +
             "?bbox=${lat - radiusDeg},${lon - radiusDeg}," +
             "${lat + radiusDeg},${lon + radiusDeg}&format=json&hours=4"
-        val req = Request.Builder().url(url)
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val arr = json.parseToJsonElement(
-                resp.body?.string() ?: return null).jsonArray
-            arr.mapNotNull { el ->
+        val arr = fetchJson(http, json, url) as? JsonArray ?: return null
+        arr.mapNotNull { el ->
                 val o = el.jsonObject
                 val slat = o["lat"]?.jsonPrimitive?.doubleOrNull
                     ?: return@mapNotNull null
@@ -229,6 +214,5 @@ object Awc {
             }.minByOrNull {
                 NoaaCoOps.distanceKm(lat, lon, it.lat, it.lon)
             }
-        }
     }.getOrNull()
 }

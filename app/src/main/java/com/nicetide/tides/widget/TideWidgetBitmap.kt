@@ -7,8 +7,6 @@ import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -20,9 +18,9 @@ import com.nicetide.tides.data.TideData
 import com.nicetide.tides.data.TideMath
 import com.nicetide.tides.data.TideType
 import com.nicetide.tides.ui.CelestialIcons
+import com.nicetide.tides.ui.Format
 import com.nicetide.tides.ui.theme.TideTokens
 import java.time.Instant
-import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -289,7 +287,7 @@ object TideWidgetBitmap {
         val gridPaint = Paint().apply {
             color = withAlpha(textC, S.gridA); strokeWidth = 1f
         }
-        val step = niceStep((maxH - minH) / 3.0)
+        val step = Format.niceStep((maxH - minH) / 3.0)
         pLbl.textAlign = Paint.Align.LEFT
         var tv = floor(minH / step) * step
         while (tv <= maxH + 0.0001) {
@@ -604,22 +602,14 @@ object TideWidgetBitmap {
         d.draw(c)
     }
 
-    private fun withAlpha(color: Int, a: Float): Int {
-        val alpha = (Color.alpha(color) * a).toInt().coerceIn(0, 255)
-        return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
-    }
+}
 
-    private fun niceStep(raw: Double): Double {
-        if (raw <= 0) return 1.0
-        val mag = 10.0.pow(floor(log10(raw)))
-        val n = raw / mag
-        return when {
-            n < 1.5 -> 1.0 * mag
-            n < 3.5 -> 2.0 * mag
-            n < 7.5 -> 5.0 * mag
-            else -> 10.0 * mag
-        }
-    }
+/** [color] with its alpha scaled by [a] — shared by every bitmap renderer.
+ *  Pure ARGB bit math (not android.graphics.Color) so DashBitmap's
+ *  field-extraction layer stays unit-testable on the JVM. */
+internal fun withAlpha(color: Int, a: Float): Int {
+    val alpha = ((color ushr 24) * a).toInt().coerceIn(0, 255)
+    return (alpha shl 24) or (color and 0x00FFFFFF)
 }
 
 /** Centered "no tide coverage" notice drawn into tide-chart bitmaps when the

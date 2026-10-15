@@ -9,7 +9,6 @@ import com.nicetide.tides.data.TideMath
 import com.nicetide.tides.data.TideType
 import com.nicetide.tides.ui.theme.TideTokens
 import java.time.Instant
-import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -133,14 +132,5 @@ object TideMiniBitmap {
             c.drawText(nextTxt, pad, base, pNext)
         }
         return bmp
-    }
-
-    private fun withAlpha(color: Int, a: Float): Int {
-        val alpha = (android.graphics.Color.alpha(color) * a).toInt()
-            .coerceIn(0, 255)
-        return android.graphics.Color.argb(alpha,
-            android.graphics.Color.red(color),
-            android.graphics.Color.green(color),
-            android.graphics.Color.blue(color))
     }
 }

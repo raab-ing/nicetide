@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,8 +27,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -44,7 +41,6 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -52,16 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.nicetide.tides.data.TideRepository
-import kotlin.math.abs
-import kotlinx.coroutines.launch
 import com.nicetide.tides.data.DayTides
 import com.nicetide.tides.data.TideData
-import com.nicetide.tides.ui.theme.TideRadius
-import com.nicetide.tides.ui.theme.TideSpace
 import com.nicetide.tides.ui.theme.TideTokens
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -116,26 +107,8 @@ fun SolunarScreen(
     var cardOrder by remember {
         mutableStateOf(applyModuleOrder(SOLUNAR_CARDS, repo.solunarCardOrder)) }
     var cardsHidden by remember { mutableStateOf(repo.solunarCardsHidden) }
-    var cardDragKey by remember { mutableStateOf<String?>(null) }
-    var cardDragStart by remember { mutableFloatStateOf(0f) }
-    var cardDragAccum by remember { mutableFloatStateOf(0f) }
-    var cardDragSize by remember { mutableIntStateOf(0) }
-
-    // While a module is held near a viewport edge, keep the page
-    // scrolling — drag callbacks stop when the finger parks, so the
-    // auto-scroll has to live on a frame tick of its own.
-    androidx.compose.runtime.LaunchedEffect(cardDragKey) {
-        if (cardDragKey == null) return@LaunchedEffect
-        while (true) {
-            val vp = listState.layoutInfo
-            val center = cardDragStart + cardDragAccum + cardDragSize / 2f
-            if (center > vp.viewportEndOffset - 160f)
-                listState.scroll { scrollBy(30f) }
-            else if (center < vp.viewportStartOffset + 160f)
-                listState.scroll { scrollBy(-30f) }
-            kotlinx.coroutines.delay(16)
-        }
-    }
+    val cardDrag = remember { CardDragState() }
+    CardDragEdgeScroll(listState, cardDrag)
 
     val cardPresent = mapOf(
         "sun" to true,
@@ -160,13 +133,13 @@ fun SolunarScreen(
             Box(
                 Modifier
                     .animateItem()
-                    .zIndex(if (cardDragKey == key) 1f else 0f)
+                    .zIndex(if (cardDrag.key == key) 1f else 0f)
                     .graphicsLayer {
-                        if (key == cardDragKey) {
+                        if (key == cardDrag.key) {
                             val info = listState.layoutInfo.visibleItemsInfo
                                 .firstOrNull { it.key == key }
                             if (info != null) translationY =
-                                cardDragStart + cardDragAccum - info.offset
+                                cardDrag.start + cardDrag.accum - info.offset
                         }
                     }
                     .jiggle(editMode, key.hashCode())
@@ -247,71 +220,21 @@ fun SolunarScreen(
                         }
                 }
                 if (editMode) {
-                    // Long-press claims a module for reordering — plain
-                    // swipes must keep scrolling the page (iOS-style);
-                    // edge auto-scroll runs on the drag loop below.
-                    Box(Modifier.matchParentSize().pointerInput(key) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = {
-                                val info = listState.layoutInfo
-                                    .visibleItemsInfo
-                                    .firstOrNull { it.key == key }
-                                    ?: return@detectDragGesturesAfterLongPress
-                                cardDragKey = key
-                                cardDragSize = info.size
-                                cardDragStart = info.offset.toFloat()
-                                cardDragAccum = 0f
-                                haptics.performHapticFeedback(
-                                    HapticFeedbackType.LongPress)
-                            },
-                            onDrag = { change, d ->
-                                if (cardDragKey != key)
-                                    return@detectDragGesturesAfterLongPress
-                                change.consume()
-                                cardDragAccum += d.y
-                                val center = cardDragStart + cardDragAccum +
-                                    cardDragSize / 2f
-                                val cur = cardOrder.indexOf(key)
-                                val target = listState.layoutInfo
-                                    .visibleItemsInfo
-                                    .filter {
-                                        it.key is String &&
-                                            it.key != key &&
-                                            it.key != "hidden" }
-                                    .minByOrNull {
-                                        abs(it.offset + it.size / 2f - center) }
-                                if (target != null && cur >= 0) {
-                                    val tgt = cardOrder.indexOf(
-                                        target.key as String)
-                                    val tMid = target.offset +
-                                        target.size / 2f
-                                    if (tgt >= 0 && tgt != cur &&
-                                        ((tgt > cur && center > tMid) ||
-                                         (tgt < cur && center < tMid))) {
-                                        val nl = cardOrder.toMutableList()
-                                        nl.removeAt(cur)
-                                        nl.add(tgt, key)
-                                        cardOrder = nl
-                                        repo.solunarCardOrder = nl
-                                        haptics.performHapticFeedback(
-                                            HapticFeedbackType.TextHandleMove)
-                                    }
-                                }
-                            },
-                            onDragEnd = { cardDragKey = null },
-                            onDragCancel = { cardDragKey = null },
-                        )
-                    })
-                    ModuleMinusBadge(
-                        onRemove = {
+                    ModuleEditChrome(
+                        moduleKey = key,
+                        listState = listState,
+                        order = cardOrder,
+                        onOrderChange = { nl ->
+                            cardOrder = nl
+                            repo.solunarCardOrder = nl
+                        },
+                        onHide = {
                             val nh = cardsHidden + key
                             cardsHidden = nh
                             repo.solunarCardsHidden = nh
-                            haptics.performHapticFeedback(
-                                HapticFeedbackType.LongPress)
                         },
-                        modifier = Modifier.align(Alignment.TopStart)
-                            .offset((-7).dp, (-7).dp))
+                        drag = cardDrag,
+                        haptics = haptics)
                 }
             }
         }

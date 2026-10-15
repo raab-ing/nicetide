@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +47,6 @@ import com.nicetide.tides.data.MapTiles
 import com.nicetide.tides.data.NoaaCoOps
 import androidx.compose.foundation.clickable
 import kotlin.math.floor
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**

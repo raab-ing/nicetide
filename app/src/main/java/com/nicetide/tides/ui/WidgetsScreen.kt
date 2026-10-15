@@ -58,7 +58,6 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.nicetide.tides.data.TideData
-import com.nicetide.tides.data.TideMath
 import com.nicetide.tides.data.TideRepository
 import com.nicetide.tides.data.TideType
 import com.nicetide.tides.widget.TideMiniBitmap
@@ -70,7 +69,6 @@ import com.nicetide.tides.widget.TideWidgetMiniReceiver
 import com.nicetide.tides.widget.TideWidgetReceiver
 import com.nicetide.tides.widget.WidgetConfig
 import com.nicetide.tides.widget.WidgetConfigStore
-import java.time.Instant
 
 private data class WidgetEntry(
     val appWidgetId: Int,

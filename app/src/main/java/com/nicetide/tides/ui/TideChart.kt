@@ -45,7 +45,6 @@ import com.nicetide.tides.data.TideType
 import com.nicetide.tides.ui.theme.TideTokens
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -398,7 +397,7 @@ fun TideChart(
         }
 
         // ---- y-axis ticks — labels inside the chart, no left gutter ----
-        val step = niceStep(span / 4)
+        val step = Format.niceStep(span / 4)
         var tv = floor(minH / step) * step
         var topTickDrawn = false
         labelPaint.textAlign = android.graphics.Paint.Align.LEFT
@@ -727,16 +726,4 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSunMoon(
     day.moonset?.let { t -> drawAnchored(t) { cx, cy ->
         CelestialIcons.drawMoonMarker(nc, cx, cy, moonR, day.moonPhase, day.moonIllumination,
             MoonColor.toArgb(), android.graphics.Color.argb(110, 30, 42, 54), false) } }
-}
-
-private fun niceStep(raw: Double): Double {
-    if (raw <= 0) return 1.0
-    val mag = 10.0.pow(floor(log10(raw)))
-    val n = raw / mag
-    return when {
-        n < 1.5 -> 1.0 * mag
-        n < 3.5 -> 2.0 * mag
-        n < 7.5 -> 5.0 * mag
-        else -> 10.0 * mag
-    }
 }
