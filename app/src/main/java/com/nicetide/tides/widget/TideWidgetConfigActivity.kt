@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -264,6 +265,13 @@ private fun ConfigScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
+            horizontalAlignment = androidx.compose.ui.Alignment
+                .CenterHorizontally,
+        ) {
+        Column(
+            Modifier
+                .widthIn(max = com.nicetide.tides.ui.CONTENT_MAX_W)
+                .fillMaxWidth(),
         ) {
             // header — compact title in the app's vocabulary
             Column(Modifier.padding(top = 14.dp, bottom = 2.dp)) {
@@ -564,6 +572,7 @@ private fun ConfigScreen(
                     Button(onClick = { onDone(cfg) }) { Text("Done") }
                 }
             }
+        }
         }
     }
 

@@ -46,6 +46,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
+/** Large-screen content caps — card-column screens center at this width on
+ *  tablets/folds instead of stretching edge-to-edge. Screens narrower than
+ *  the cap measure identically, so phone layouts are untouched. */
+val CONTENT_MAX_W = 840.dp
+
+/** Cap for the bottom nav pill — full-width on phones, centered on wide
+ *  screens so the bar doesn't span an entire tablet. */
+val NAV_MAX_W = 640.dp
+
 /**
  * Edit-mode ("jiggle mode") machinery shared by the Forecast tab's module
  * cards and the conditions stat tiles — long-press anything to enter, drag
