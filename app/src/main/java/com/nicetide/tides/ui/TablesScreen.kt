@@ -99,17 +99,32 @@ fun TablesScreen(
         null, pastMode, data.locationSlug, data.fetchedAt) {
         if (pastMode && loadPast != null) value = loadPast(data)
     }
+    // extreme-tide finder — deciles over the loaded window (~two
+    // spring-neap cycles), honest "of the next N days" percentiles
+    val extremes = androidx.compose.runtime.remember(
+        data.days, data.locationSlug) {
+        TideMath.extremeTides(data.days, now)
+    }
+    // the finder + flow cards lead the LazyColumn so the whole page
+    // scrolls — only the period pills stay pinned. Every day-card index
+    // into the list is shifted by however many headers precede it.
+    val finderShown = extremes != null && !yearMode && !pastMode &&
+        (extremes!!.minus.isNotEmpty() || extremes!!.kings.isNotEmpty())
+    val flowShown = !yearMode && !pastMode && data.hasTides &&
+        TideMath.flowAt(data.allEvents, now) != null
+    val headerCount = (if (finderShown) 1 else 0) + (if (flowShown) 1 else 0)
+
     // open (and return to "all") with today at the top — earlier days stay
     // reachable by scrolling up, but the table should start at the day you
     // asked about. Other modes snap back to their own first item.
     androidx.compose.runtime.LaunchedEffect(
-        data.locationSlug, data.fetchedAt, rangeMode) {
+        data.locationSlug, data.fetchedAt, rangeMode, headerCount) {
         if (rangeMode == "all") {
             val idx = data.days.indexOfFirst {
                 runCatching { LocalDate.parse(it.date) }
                     .getOrNull()?.let { !it.isBefore(today) } == true
             }
-            if (idx > 0) listState.scrollToItem(idx)
+            if (idx > 0) listState.scrollToItem(idx + headerCount)
         } else {
             listState.scrollToItem(0)
         }
@@ -176,7 +191,7 @@ fun TablesScreen(
                             LocalDate.parse(it.date).monthValue == monthValue
                         }
                         if (idx > 0) scope.launch {
-                            listState.animateScrollToItem(idx)
+                            listState.animateScrollToItem(idx + headerCount)
                         }
                     },
                 ) {
@@ -190,27 +205,23 @@ fun TablesScreen(
                 }
             }
         }
-    // extreme-tide finder — deciles over the loaded window (~two
-    // spring-neap cycles), honest "of the next N days" percentiles
-    val extremes = androidx.compose.runtime.remember(
-        data.days, data.locationSlug) {
-        TideMath.extremeTides(data.days, now)
-    }
-    if (extremes != null && !yearMode && !pastMode &&
-        (extremes!!.minus.isNotEmpty() || extremes!!.kings.isNotEmpty())) {
-        FinderCard(extremes!!, units, timeFormat, offset, dateFormat,
-            onAddAlertRule)
-    }
-    if (!yearMode && !pastMode && data.hasTides) {
-        FlowCard(data, now, offset, timeFormat, units,
-            modifier = Modifier.padding(horizontal = 16.dp))
-    }
     LazyColumn(
         state = listState,
         modifier = Modifier.weight(1f),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (finderShown) {
+            item(key = "finder") {
+                FinderCard(extremes!!, units, timeFormat, offset,
+                    dateFormat, onAddAlertRule)
+            }
+        }
+        if (flowShown) {
+            item(key = "flow") {
+                FlowCard(data, now, offset, timeFormat, units)
+            }
+        }
         if (yearMode) {
             // 12 month cards — the year envelope at a glance. This is the
             // same YearSeries the Charts Year tab draws; day cards for 365
@@ -658,11 +669,12 @@ private fun FinderCard(
     offset: ZoneId,
     dateFormat: String,
     onAddAlertRule: ((String, Double) -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     var alertSet by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf<String?>(null) }
     GlassCard(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier.fillMaxWidth(),
         corner = TideRadius.L) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text("EXTREME TIDES",
@@ -752,8 +764,7 @@ private fun FlowCard(
     val faint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
     val accent = MaterialTheme.colorScheme.primary
     val slack = flow.fraction < 0.08
-    GlassCard(modifier.fillMaxWidth().padding(bottom = 4.dp),
-        corner = TideRadius.L) {
+    GlassCard(modifier.fillMaxWidth(), corner = TideRadius.L) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
