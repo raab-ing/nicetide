@@ -249,7 +249,7 @@ fun MiniCurve(
     val curveDesc = remember(extrema, units, timeFormat, offset) {
         extrema.take(6).joinToString(", ") { e ->
             (if (e.type == TideType.HIGH) "High " else "Low ") +
-                Format.height(e.heightMeters, units) + " at " +
+                Format.heightWithUnit(e.heightMeters, units) + " at " +
                 Format.time(e.epochMillis, offset, timeFormat)
         }.let { if (it.isEmpty()) "Tide curve" else "Tide curve: $it" }
     }

@@ -1756,7 +1756,7 @@ private fun StatGrid(report: WeatherReport?, units: String,
         }
         report.precipMm?.let { p -> if (p > 0)
             add(StatSpec("rain", "Rain") { StatTile(Icons.Outlined.WaterDrop,
-                "RAIN", "%.1f mm".format(p), null, it.then(tap("radar")),
+                "RAIN", Format.precip(p, units), null, it.then(tap("radar")),
                 opensMap = true) })
         }
         // every tile deep-links to its own map layer — the map icon in the
