@@ -18,6 +18,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 /**
  * Fetches and caches tide-forecast.com data.
@@ -72,6 +73,7 @@ class TideRepository private constructor(private val appContext: Context) {
         private const val KEY_LOC_LON = "loc_lon"
         private const val KEY_LOC_NOTIDES = "loc_notides"
         private const val KEY_LOC_TZ = "loc_tz"
+        private const val KEY_LOC_PICKED = "loc_picked"
         const val KEY_UNITS = "units"           // "ft" | "m"
         const val KEY_TIME_FMT = "time_fmt"     // "12" | "24"
         const val KEY_THEME = "theme"           // see THEME_MIGRATION
@@ -149,6 +151,9 @@ class TideRepository private constructor(private val appContext: Context) {
                 // keyed per-slug so getTides(slug) — widget and deep-link
                 // paths that never see the TideLocation — resolves the same
                 .putBoolean("notides_${value.slug}", noTides)
+                // any explicit selection — search, atlas, recents, deep
+                // link — ends the first-run pick-a-coast prompt
+                .putBoolean(KEY_LOC_PICKED, true)
                 .apply()
             if (lat != null && lon != null) {
                 prefs.edit()
@@ -157,6 +162,11 @@ class TideRepository private constructor(private val appContext: Context) {
             }
             tz?.let { prefs.edit().putString("tz_${value.slug}", it).apply() }
         }
+
+    /** True once the user has explicitly chosen a station — gates the
+     *  first-run picker so the app never silently assumes Peñasco. */
+    val locationPicked: Boolean
+        get() = prefs.getBoolean(KEY_LOC_PICKED, false)
 
     // ---------------- Saved & recent locations ----------------
 
@@ -1419,6 +1429,29 @@ class TideRepository private constructor(private val appContext: Context) {
                 if (NoaaCoOps.stationDistanceKm(station, lat, lon) > 250.0)
                     return@runCatching null
                 NoaaCoOps.waterLevelSeries(http, json, station.id)
+            }.getOrNull()
+        }
+
+    /**
+     * Slack / max-flood / max-ebb predictions from the nearest CO-OPS
+     * current station within ~50 km, covering the next 3 days. US coastal
+     * coverage only; null elsewhere or on failure — a null just means the
+     * Currents card stays hidden. Events are instants; display uses the
+     * tide location's zone (a currents station this near the tide station
+     * shares its wall clock in practice).
+     */
+    suspend fun getCurrents(d: TideData): Pair<String, List<CurrentEvent>>? =
+        withContext(Dispatchers.IO) {
+            val lat = d.latitude ?: return@withContext null
+            val lon = d.longitude ?: return@withContext null
+            runCatching {
+                val (station, km) = NoaaCoOps.nearestCurrent(
+                    http, json, cacheDir, lat, lon) ?: return@runCatching null
+                val now = System.currentTimeMillis()
+                val events = NoaaCoOps.fetchCurrents(http, json, station,
+                    now - 12 * 3600_000L, now + 3 * 24 * 3600_000L)
+                    ?: return@runCatching null
+                "${station.name} · ${km.roundToInt()} km away" to events
             }.getOrNull()
         }
 

@@ -544,6 +544,16 @@ fun SettingsScreen(
                     colors = androidx.compose.material3.ListItemDefaults.colors(
                         containerColor = Color.Transparent),
                 )
+                HorizontalDivider(
+                    Modifier.padding(start = 16.dp),
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                ListItem(
+                    headlineContent = {
+                        Text("NiceTide ${com.nicetide.tides.BuildConfig.VERSION_NAME}") },
+                    supportingContent = { Text("Open source · MIT license · no ads, no tracking") },
+                    colors = androidx.compose.material3.ListItemDefaults.colors(
+                        containerColor = Color.Transparent),
+                )
             }
         }
         androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 12.dp))

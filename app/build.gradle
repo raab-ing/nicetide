@@ -21,6 +21,7 @@ android {
         targetSdk 35
         versionCode 2
         versionName '1.1'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
     signingConfigs {
@@ -56,6 +57,7 @@ android {
 
     buildFeatures {
         compose true
+        buildConfig true
     }
 }
 
@@ -93,4 +95,12 @@ dependencies {
 
     debugImplementation 'androidx.compose.ui:ui-tooling'
     testImplementation 'junit:junit:4.13.2'
+
+    // on-device Compose tests — run via connectedDebugAndroidTest on an
+    // emulator or the bench tablet; CI stays on the JVM suite
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:rules:1.6.1'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
 }

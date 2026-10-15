@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -216,9 +218,9 @@ fun AtlasScreen(
                     Modifier.align(Alignment.TopEnd).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    MapButton("+") { zoomBy(1) }
-                    MapButton("−") { zoomBy(-1) }
-                    MapButton("×") { onDismiss() }
+                    MapButton("+", "Zoom in") { zoomBy(1) }
+                    MapButton("−", "Zoom out") { zoomBy(-1) }
+                    MapButton("×", "Close map") { onDismiss() }
                 }
 
                 // "Nearest to you" — the 3 closest stations to the current
@@ -347,13 +349,14 @@ fun AtlasScreen(
 }
 
 @Composable
-private fun MapButton(label: String, onClick: () -> Unit) {
+private fun MapButton(label: String, desc: String, onClick: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
         shape = RoundedCornerShape(10.dp),
         shadowElevation = 2.dp,
-        modifier = Modifier.size(40.dp)
-            .pointerInput(Unit) { detectTapGestures { onClick() } },
+        onClick = onClick,
+        modifier = Modifier.size(48.dp)
+            .semantics { contentDescription = desc },
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(label, style = MaterialTheme.typography.titleMedium)

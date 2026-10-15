@@ -78,6 +78,9 @@ fun TablesScreen(
     loadPast: (suspend (TideData) -> TideData?)? = null,
     /** (ruleType, thresholdM) — the finder card's one-tap alert links. */
     onAddAlertRule: ((String, Double) -> Unit)? = null,
+    /** slack/flood/ebb events from the nearest CO-OPS current station —
+     *  (provenance label, events); null when no station is in range. */
+    loadCurrents: (suspend (TideData) -> Pair<String, List<com.nicetide.tides.data.CurrentEvent>>?)? = null,
 ) {
     val today = LocalDate.now(offset)
     val listState = rememberLazyListState()
@@ -111,7 +114,15 @@ fun TablesScreen(
         (extremes!!.minus.isNotEmpty() || extremes!!.kings.isNotEmpty())
     val flowShown = !yearMode && !pastMode && data.hasTides &&
         TideMath.flowAt(data.allEvents, now) != null
-    val headerCount = (if (finderShown) 1 else 0) + (if (flowShown) 1 else 0)
+    val currents by androidx.compose.runtime.produceState<
+        Pair<String, List<com.nicetide.tides.data.CurrentEvent>>?>(
+        null, data.locationSlug, data.fetchedAt) {
+        if (loadCurrents != null && data.hasTides &&
+            data.latitude != null) value = loadCurrents(data)
+    }
+    val currentsShown = currents != null && !yearMode && !pastMode
+    val headerCount = (if (finderShown) 1 else 0) + (if (flowShown) 1 else 0) +
+        (if (currentsShown) 1 else 0)
     val ambient = motionEnabled()
 
     // open (and return to "all") with today at the top — earlier days stay
@@ -241,6 +252,12 @@ fun TablesScreen(
         if (flowShown) {
             item(key = "flow") {
                 FlowCard(data, now, offset, timeFormat, units)
+            }
+        }
+        if (currentsShown) {
+            item(key = "currents") {
+                CurrentsCard(currents!!.second, currents!!.first,
+                    now, offset, timeFormat)
             }
         }
         if (yearMode) {
@@ -863,6 +880,90 @@ private fun FlowCard(
                 fontSize = 10.sp,
                 color = faint,
                 modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+/** Predicted slack / max-flood / max-ebb from a nearby CO-OPS current
+ *  station — real current speeds, unlike the Flow card's level-derivative.
+ *  Hidden when no station is in range (US coasts only); the card only
+ *  ever receives a non-empty list. */
+@Composable
+private fun CurrentsCard(
+    events: List<com.nicetide.tides.data.CurrentEvent>,
+    stationLabel: String,
+    now: Long, offset: ZoneId, timeFormat: String,
+    modifier: Modifier = Modifier,
+) {
+    val upcoming = events.filter { it.epochMillis >= now - 1800_000 }
+        .sortedBy { it.epochMillis }.take(6)
+    if (upcoming.isEmpty()) return
+    val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+    val faint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+    val accent = MaterialTheme.colorScheme.primary
+    GlassCard(modifier.fillMaxWidth(), corner = TideRadius.L) {
+        Column(Modifier.padding(14.dp)) {
+            Text("Currents", style = MaterialTheme.typography.labelMedium,
+                color = dim)
+            Text(
+                stationLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 10.sp,
+                color = faint,
+            )
+            upcoming.forEachIndexed { i, ev ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .padding(top = if (i == 0) 8.dp else 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        when (ev.type) {
+                            com.nicetide.tides.data.CurrentType.SLACK ->
+                                "Slack water"
+                            com.nicetide.tides.data.CurrentType.FLOOD ->
+                                "Max flood"
+                            com.nicetide.tides.data.CurrentType.EBB ->
+                                "Max ebb"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (i == 0) FontWeight.SemiBold
+                            else FontWeight.Normal,
+                        color = if (i == 0) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurface
+                                .copy(alpha = 0.8f),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (ev.type != com.nicetide.tides.data.CurrentType.SLACK) {
+                        Text(
+                            "%.1f kn".format(java.util.Locale.US, ev.speedKn) +
+                                (ev.dirDeg?.let { " · ${it}°" } ?: ""),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = accent,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(end = 10.dp),
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            Format.time(ev.epochMillis, offset, timeFormat),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold)
+                        if (i == 0) Text(
+                            "in " + TideMath.formatCountdown(
+                                ev.epochMillis - now),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent)
+                    }
+                }
+            }
+            Text(
+                "Predicted current at the named NOAA station — flood/ebb " +
+                    "directions are where the water runs toward, °T.",
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 10.sp,
+                color = faint,
+                modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
