@@ -597,7 +597,8 @@ private fun DayPage(
                         Icons.Outlined.Bedtime,
                         contentDescription = null,
                         tint = if (chartNight) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                            else MaterialTheme.colorScheme.onSurface
+                                .copy(alpha = 0.72f),
                         modifier = Modifier.padding(9.dp).size(18.dp),
                     )
                 }

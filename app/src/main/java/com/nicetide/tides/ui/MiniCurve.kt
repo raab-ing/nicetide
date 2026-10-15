@@ -106,7 +106,7 @@ fun MiniCurve(
     val markerHigh = palette.markerHigh ?: Color.White
     val markerLow = palette.markerLow ?: Color.White
     val textArgb = cs.onSurface.copy(alpha = 0.92f).toArgb()
-    val faintArgb = cs.onSurface.copy(alpha = 0.6f).toArgb()
+    val faintArgb = cs.onSurface.copy(alpha = 0.75f).toArgb()
     val nowArgb = TideTokens.NOW
     val events = data.allEvents
     val extrema = remember(events, fromMillis, toMillis) {
