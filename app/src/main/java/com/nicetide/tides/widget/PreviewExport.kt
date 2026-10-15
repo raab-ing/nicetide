@@ -45,6 +45,24 @@ object PreviewExport {
             }
         }
 
+        // transparent-content renderers (chart/mini/stat) rely on the Glance
+        // surface for the themed bg — the picker preview must composite it
+        // or the PNG reads as washed-out white-on-white
+        fun saveOnBg(name: String, bmp: Bitmap?) {
+            bmp ?: return
+            val out = Bitmap.createBitmap(bmp.width, bmp.height,
+                Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(out)
+            val rr = android.graphics.RectF(
+                0f, 0f, bmp.width.toFloat(), bmp.height.toFloat())
+            val radius = bmp.width * 0.05f
+            canvas.drawRoundRect(rr, radius, radius,
+                android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                    .apply { color = cfg.resolvedBg.toInt() })
+            canvas.drawBitmap(bmp, 0f, 0f, null)
+            save(name, out)
+        }
+
         suspend fun weatherFor(template: String) =
             if (lat != null && lon != null && template !in TIDE_ONLY)
                 runCatching { repo.getWeatherReport(lat, lon) }.getOrNull()
@@ -83,7 +101,7 @@ object PreviewExport {
                         distUnit = repo.distUnit,
                         pressureUnit = repo.pressureUnit,
                         config = cfg, stale = stale)
-                }.getOrNull()?.let { save("widget_preview_stat_$kind", it) }
+                }.getOrNull()?.let { saveOnBg("widget_preview_stat_$kind", it) }
             }
             // tide chart + mini (filenames already existed — refresh them
             // so every preview comes from the same render pass)
@@ -95,13 +113,13 @@ object PreviewExport {
                     widthPx = 1100, heightPx = 300,
                     units = units, timeFormat = tf, offset = offset,
                     config = cfg, dateFormat = repo.dateFormat).bitmap
-            }.getOrNull()?.let { save("widget_preview_chart", it) }
+            }.getOrNull()?.let { saveOnBg("widget_preview_chart", it) }
             runCatching {
                 TideMiniBitmap.render(
                     data = data, widthPx = 800, heightPx = 400,
                     units = units, timeFormat = tf, offset = offset,
                     config = cfg, now = now, stale = stale)
-            }.getOrNull()?.let { save("widget_preview_mini", it) }
+            }.getOrNull()?.let { saveOnBg("widget_preview_mini", it) }
         }
         return outDir
     }
