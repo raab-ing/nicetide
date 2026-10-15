@@ -131,7 +131,22 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
         }
-        refresh()
+        loadInitial()
+    }
+
+    /** Cold start: paint this location's disk cache instantly — the stale
+     *  banner already labels it honestly — then let [refresh] replace it
+     *  in place. A returning user never waits on the provider chain. */
+    private fun loadInitial() {
+        viewModelScope.launch {
+            val slug = _state.value.location.slug
+            runCatching { repo.peekDiskCache(slug) }.getOrNull()?.let { disk ->
+                if (_state.value.data == null &&
+                    _state.value.location.slug == slug)
+                    _state.update { it.copy(loading = false, data = disk) }
+            }
+            refresh()
+        }
     }
 
     fun refresh(force: Boolean = false) {
@@ -181,6 +196,15 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(location = loc, loading = true, data = null,
             recents = repo.recentLocations, observedSeries = emptyList()) }
         viewModelScope.launch {
+            // disk cache paints instantly while the network fetch runs —
+            // a station the user visited before never shows a spinner
+            runCatching { repo.peekDiskCache(loc.slug) }.getOrNull()
+                ?.let { disk ->
+                    if (_state.value.location.slug == loc.slug &&
+                        _state.value.data == null)
+                        _state.update {
+                            it.copy(loading = false, data = disk) }
+                }
             runCatching { repo.getTides(forceRefresh = true) }
                 .onSuccess {
                     _state.update { s -> s.copy(loading = false, data = it,
