@@ -190,6 +190,14 @@ fun TablesScreen(
                     )
                 }
             }
+            // hairline separates range filters from month jump pills —
+            // identical pill styling made "Nov" read as a range option
+            if (rangeMode == "all" && months.size > 1) {
+                Box(
+                    Modifier.width(1.dp).height(18.dp)
+                        .background(MaterialTheme.colorScheme.onSurface
+                            .copy(alpha = 0.18f)))
+            }
             if (rangeMode == "all") months.drop(1).forEach { (monthValue, name) ->
                 Surface(
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(TideRadius.Pill),
