@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -146,13 +148,19 @@ fun SolunarScreen(
                         }
                     }
                     .jiggle(editMode, key.hashCode())
-                    .then(if (!editMode) Modifier.pointerInput(key) {
-                        detectTapGestures(onLongPress = {
-                            haptics.performHapticFeedback(
-                                HapticFeedbackType.LongPress)
-                            editMode = true
-                        })
-                    } else Modifier)
+                    .then(if (!editMode) Modifier
+                        .semantics {
+                            onLongClick("Edit card layout") {
+                                editMode = true; true
+                            }
+                        }
+                        .pointerInput(key) {
+                            detectTapGestures(onLongPress = {
+                                haptics.performHapticFeedback(
+                                    HapticFeedbackType.LongPress)
+                                editMode = true
+                            })
+                        } else Modifier)
                     .fillMaxWidth()
             ) {
                 when (key) {

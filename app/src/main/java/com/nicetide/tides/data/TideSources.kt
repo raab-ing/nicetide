@@ -53,11 +53,15 @@ object NoaaCoOps {
         val lat: Double, val lon: Double,
         val state: String?, val type: String?,
         val tzCorr: Double?,
+        /** ADCP depth bin — only set on current-prediction stations; the
+         *  datagetter refuses `product=currents` without `bin=` this. */
+        val currBin: Int? = null,
     )
 
     private val indexLock = Any()
     private var predIndex: List<Station>? = null
     private var obsIndex: List<Station>? = null
+    private var currIndex: List<Station>? = null
 
     /** km between two points (haversine). */
     fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
@@ -81,7 +85,9 @@ object NoaaCoOps {
         http: OkHttpClient, json: Json, cacheDir: File,
         lat: Double, lon: Double, predictions: Boolean,
     ): Station? {
-        val idx = index(http, json, cacheDir, predictions) ?: return null
+        val idx = index(http, json, cacheDir,
+            if (predictions) "tidepredictions" else "waterlevels")
+            ?: return null
         var best: Station? = null
         var bestKm = Double.MAX_VALUE
         for (s in idx) {
@@ -102,17 +108,24 @@ object NoaaCoOps {
      *  list `nearest` filters (~3,500 stations, disk-cached a month). */
     fun stations(
         http: OkHttpClient, json: Json, cacheDir: File,
-    ): List<Station>? = index(http, json, cacheDir, predictions = true)
+    ): List<Station>? = index(http, json, cacheDir, "tidepredictions")
 
     private fun index(
-        http: OkHttpClient, json: Json, cacheDir: File, predictions: Boolean,
+        http: OkHttpClient, json: Json, cacheDir: File, type: String,
     ): List<Station>? {
-        val mem = if (predictions) predIndex else obsIndex
+        val mem = when (type) {
+            "tidepredictions" -> predIndex
+            "currentpredictions" -> currIndex
+            else -> obsIndex
+        }
         if (mem != null) return mem
-        val type = if (predictions) "tidepredictions" else "waterlevels"
         val file = File(cacheDir, "noaa_${type}_stations.json")
         synchronized(indexLock) {
-            (if (predictions) predIndex else obsIndex)?.let { return it }
+            (when (type) {
+                "tidepredictions" -> predIndex
+                "currentpredictions" -> currIndex
+                else -> obsIndex
+            })?.let { return it }
             // disk cache is good for a month — stations rarely move
             val fromDisk = runCatching {
                 if (file.exists() &&
@@ -127,7 +140,11 @@ object NoaaCoOps {
                 runCatching { file.writeText(body) }
                 parseStations(json, body)
             } ?: return null
-            if (predictions) predIndex = idx else obsIndex = idx
+            when (type) {
+                "tidepredictions" -> predIndex = idx
+                "currentpredictions" -> currIndex = idx
+                else -> obsIndex = idx
+            }
             return idx
         }
     }
@@ -150,9 +167,89 @@ object NoaaCoOps {
                         type = o["type"]?.jsonPrimitive?.contentOrNull,
                         tzCorr = o["timezonecorr"]?.jsonPrimitive
                             ?.contentOrNull?.toDoubleOrNull(),
+                        currBin = o["currbin"]?.jsonPrimitive
+                            ?.contentOrNull?.toIntOrNull(),
                     )
                 }
         }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /** Nearest current-prediction station to [lat],[lon]. Currents are
+     *  hyperlocal — a harbor mouth 60 km away tells you nothing about the
+     *  beach 5 km north — so the cap is deliberately tighter than tides'. */
+    fun nearestCurrent(
+        http: OkHttpClient, json: Json, cacheDir: File,
+        lat: Double, lon: Double, maxKm: Double = 50.0,
+    ): Pair<Station, Double>? {
+        val idx = index(http, json, cacheDir, "currentpredictions")
+            ?: return null
+        var best: Station? = null
+        var bestKm = Double.MAX_VALUE
+        for (s in idx) {
+            if (s.currBin == null) continue
+            val d = distanceKm(lat, lon, s.lat, s.lon)
+            if (d < bestKm) { bestKm = d; best = s }
+        }
+        return best?.takeIf { bestKm <= maxKm }?.let { it to bestKm }
+    }
+
+    /**
+     * Slack / max-flood / max-ebb events for [station] covering the window.
+     * `interval=MAX_SLACK` gives exactly those turning points; `bin=` is the
+     * station's ADCP depth bin (from the index's `currbin`, usually 1).
+     * `Velocity_Major` is signed knots — ebb runs negative, so its direction
+     * is the ebb dir, not the flood dir mirrored.
+     */
+    fun fetchCurrents(
+        http: OkHttpClient, json: Json,
+        station: Station,
+        startMillis: Long, endMillis: Long,
+    ): List<CurrentEvent>? {
+        val bin = station.currBin ?: return null
+        return runCatching {
+            val fmt = DateTimeFormatter.ofPattern("yyyyMMdd")
+            val begin = Instant.ofEpochMilli(startMillis)
+                .atOffset(ZoneOffset.UTC).toLocalDate().format(fmt)
+            val end = Instant.ofEpochMilli(endMillis)
+                .atOffset(ZoneOffset.UTC).toLocalDate().format(fmt)
+            val url = "$BASE/api/prod/datagetter?begin_date=$begin" +
+                "&end_date=$end&station=${station.id}" +
+                "&product=currents_predictions&bin=$bin" +
+                "&units=english&time_zone=gmt&format=json&interval=MAX_SLACK"
+            val body = fetchText(http, url) ?: return null
+            parseCurrents(json, body)
+        }.getOrNull()
+    }
+
+    /** Parse a `currents_predictions` response — split out so unit tests
+     *  can feed a saved fixture without HTTP. */
+    internal fun parseCurrents(json: Json, body: String): List<CurrentEvent>? =
+        runCatching {
+            val cp = json.parseToJsonElement(body).jsonObject
+                .get("current_predictions")?.jsonObject?.get("cp")?.jsonArray
+                ?: return null
+            cp.mapNotNull { el ->
+                val o = el.jsonObject
+                val type = when (o["Type"]?.jsonPrimitive?.contentOrNull) {
+                    "slack" -> CurrentType.SLACK
+                    "flood" -> CurrentType.FLOOD
+                    "ebb" -> CurrentType.EBB
+                    else -> return@mapNotNull null
+                }
+                val t = runCatching {
+                    // "2026-10-15 01:01" — space-separated GMT wall time
+                    LocalDateTime.parse(o["Time"]!!.jsonPrimitive.content
+                        .replace(' ', 'T'))
+                        .toInstant(ZoneOffset.UTC).toEpochMilli()
+                }.getOrNull() ?: return@mapNotNull null
+                val kn = o["Velocity_Major"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                val dir = when (type) {
+                    CurrentType.FLOOD -> o["meanFloodDir"]
+                    CurrentType.EBB -> o["meanEbbDir"]
+                    CurrentType.SLACK -> null
+                }?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                CurrentEvent(type, t, kotlin.math.abs(kn), dir)
+            }.sortedBy { it.epochMillis }.takeIf { it.isNotEmpty() }
+        }.getOrNull()
 
     /** US state → IANA zone for DST-correct wall times. NOAA's tide station
      *  roster is US territories + a handful of published foreign ports; the

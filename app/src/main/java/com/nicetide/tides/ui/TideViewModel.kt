@@ -19,6 +19,10 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = TideRepository.get(app)
 
+    /** First-run gate — true until the user explicitly picks a station
+     *  (search, atlas, recents, or a widget deep link). */
+    val locationPicked: Boolean get() = repo.locationPicked
+
     data class UiState(
         val loading: Boolean = true,
         val refreshing: Boolean = false,
@@ -457,6 +461,10 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
         repo.getStormTrack(storm)
     suspend fun loadPastDays(data: com.nicetide.tides.data.TideData) =
         repo.getPastDays(data)
+    /** Real CO-OPS current predictions (slack/max-flood/max-ebb) — null
+     *  when no current station is in range; US coasts only. */
+    suspend fun loadCurrents(data: com.nicetide.tides.data.TideData) =
+        repo.getCurrents(data)
     suspend fun loadTile(url: String, key: String) = repo.loadTile(url, key)
     suspend fun loadRadarPath() = repo.loadRadarPath()
 

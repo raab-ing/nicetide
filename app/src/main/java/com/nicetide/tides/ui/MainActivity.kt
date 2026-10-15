@@ -63,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -95,6 +96,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.nicetide.tides.BuildConfig
 import com.nicetide.tides.data.TideData
 import com.nicetide.tides.data.YearSeries
 import com.nicetide.tides.notify.TideAlerts
@@ -136,7 +138,10 @@ class MainActivity : ComponentActivity() {
             com.nicetide.tides.widget.EXTRA_ROUTE)
         // preview export — renders each widget type to PNG for the launcher's
         // picker screenshots: am start --ez nicetide_export_previews true
-        if (intent?.getBooleanExtra("nicetide_export_previews", false) == true) {
+        // DEBUG-only: the activity is exported, so without the gate any app
+        // could poke this intent and write PNGs to external storage
+        if (BuildConfig.DEBUG &&
+            intent?.getBooleanExtra("nicetide_export_previews", false) == true) {
             lifecycleScope.launch {
                 com.nicetide.tides.widget.PreviewExport.run(this@MainActivity)
                 finish()
@@ -298,6 +303,13 @@ fun NiceTideApp(
 
                 Box(Modifier.weight(1f)) {
                     val ambient = motionEnabled()
+                    // first run — push the picker before any tide UI so a
+                    // new user lands on their own coast, not Peñasco
+                    LaunchedEffect(Unit) {
+                        if (!vm.locationPicked)
+                            nav.navigate("locations") {
+                                launchSingleTop = true }
+                    }
                     NavHost(
                         nav,
                         startDestination = "today",
@@ -610,6 +622,7 @@ fun NiceTideApp(
                                     chartNowline = state.chartNowline,
                                     loadYear = vm::loadYearSeries,
                                     loadPast = vm::loadPastDays,
+                                    loadCurrents = vm::loadCurrents,
                                     onAddAlertRule = { t, th ->
                                         vm.addAlertRule(t, th)
                                         if (!state.alertsEnabled)

@@ -270,6 +270,25 @@ fun LocationsScreen(
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!vm.locationPicked) {
+            // first-run prompt — the current data is Peñasco by default
+            // until the user claims a coast; honest about the stand-in
+            GlassCard(Modifier.fillMaxWidth().widthIn(max = CONTENT_MAX_W)
+                .padding(top = 8.dp)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Pick your coast",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "Showing Puerto Peñasco for now — search, use " +
+                            "your location, or browse the atlas to set a " +
+                            "home station.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it; pendingMatch = null; pendingGeo = null },
