@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- locate-me in the location picker; COARSE alone suffices but FINE
+         gives a fix while standing on a beach -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.NiceTide"
+        android:supportsRtl="true">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask" />
+
+        <!-- Themed launcher icons: exactly one alias is enabled at a time.
+             Each carries its own icon + splash theme; AppIconSync swaps the
+             enabled alias when the user picks a theme (DONT_KILL_APP). -->
+        <activity-alias
+            android:name=".AliasMidnight"
+            android:exported="true"
+            android:enabled="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasAbyss"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_abyss"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.NiceTide.Abyss"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasArctic"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_arctic"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.NiceTide.Arctic"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSeaGlass"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_seaglass"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.NiceTide.SeaGlass"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasSunset"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_sunset"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.NiceTide.Sunset"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasPacific"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_pacific"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.NiceTide.Pacific"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasAurora"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_aurora"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.NiceTide.Aurora"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AliasMinimal"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_minimal"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.NiceTide.Minimal"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity
+            android:name=".widget.TideWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.NiceTide" />
+
+        <receiver
+            android:name=".widget.TideWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tide_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TideWidgetMiniReceiver"
+            android:exported="true"
+            android:label="@string/widget_mini_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tide_widget_mini_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TideStatMoonReceiver"
+            android:exported="true"
+            android:label="@string/widget_moon_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stat_widget_moon_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TideStatSunReceiver"
+            android:exported="true"
+            android:label="@string/widget_sun_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stat_widget_sun_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TideStatWindReceiver"
+            android:exported="true"
+            android:label="@string/widget_wind_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stat_widget_wind_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TideStatAnyReceiver"
+            android:exported="true"
+            android:label="@string/widget_stat_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stat_widget_any_info" />
+        </receiver>
+
+        <!-- Dashboard widget family — one engine, a picker entry per template -->
+        <receiver android:name=".widget.DashConditionsReceiver" android:exported="true" android:label="@string/widget_dash_conditions_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_conditions_info" />
+        </receiver>
+        <receiver android:name=".widget.DashTodayReceiver" android:exported="true" android:label="@string/widget_dash_today_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_today_info" />
+        </receiver>
+        <receiver android:name=".widget.DashWeatherReceiver" android:exported="true" android:label="@string/widget_dash_weather_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_weather_info" />
+        </receiver>
+        <receiver android:name=".widget.DashMarineReceiver" android:exported="true" android:label="@string/widget_dash_marine_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_marine_info" />
+        </receiver>
+        <receiver android:name=".widget.DashWindReceiver" android:exported="true" android:label="@string/widget_dash_wind_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_wind_info" />
+        </receiver>
+        <receiver android:name=".widget.DashSurfReceiver" android:exported="true" android:label="@string/widget_dash_surf_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_surf_info" />
+        </receiver>
+        <receiver android:name=".widget.DashRainReceiver" android:exported="true" android:label="@string/widget_dash_rain_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_rain_info" />
+        </receiver>
+        <receiver android:name=".widget.DashQuakeReceiver" android:exported="true" android:label="@string/widget_dash_quake_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_quake_info" />
+        </receiver>
+        <receiver android:name=".widget.DashTableReceiver" android:exported="true" android:label="@string/widget_dash_table_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_table_info" />
+        </receiver>
+        <receiver android:name=".widget.DashCountdownReceiver" android:exported="true" android:label="@string/widget_dash_countdown_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_countdown_info" />
+        </receiver>
+        <receiver android:name=".widget.DashForecastReceiver" android:exported="true" android:label="@string/widget_dash_forecast_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_forecast_info" />
+        </receiver>
+        <receiver android:name=".widget.DashChartVarReceiver" android:exported="true" android:label="@string/widget_dash_chartvar_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_chartvar_info" />
+        </receiver>
+        <receiver android:name=".widget.DashAstroReceiver" android:exported="true" android:label="@string/widget_dash_astro_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_astro_info" />
+        </receiver>
+        <receiver android:name=".widget.DashMoonCalReceiver" android:exported="true" android:label="@string/widget_dash_mooncal_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_mooncal_info" />
+        </receiver>
+        <receiver android:name=".widget.DashEventsReceiver" android:exported="true" android:label="@string/widget_dash_events_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_events_info" />
+        </receiver>
+        <receiver android:name=".widget.DashEnvReceiver" android:exported="true" android:label="@string/widget_dash_env_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_env_info" />
+        </receiver>
+        <receiver android:name=".widget.DashCustomReceiver" android:exported="true" android:label="@string/widget_dash_custom_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_custom_info" />
+        </receiver>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.sharefile"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

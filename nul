@@ -1,0 +1,131 @@
+
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\AndroidManifest.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\AppIconSync.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\AlertRules.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\Appearance.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\GoScore.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\HarmonicFit.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\Insights.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\Launches.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\MapTiles.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\MetNo.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\OpenMeteo.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\Quakes.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\SkyEvents.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\Slackwater.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\SolarMath.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\SpaceWeather.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\Storms.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\TideMath.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\TideModels.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\TideParser.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\TideRepository.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\TideSources.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\WeatherAlerts.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\WeatherSources.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\data\Wunderground.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\notify\TideAlerts.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\notify\TideLiveUpdate.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\AlertSheets.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\Arrange.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\AtlasScreen.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\CelestialIcons.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\ChartLanes.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\Format.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\Glass.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\LocationsScreen.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\MainActivity.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\MiniCurve.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\Motion.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\SettingControls.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\SettingsScreen.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\ShareCard.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\SolunarScreen.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\Studio.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\TablesScreen.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\TideChart.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\TideGrid.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\TideViewModel.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\TodayScreen.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\WeatherScreen.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\WeatherStrip.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\WidgetsScreen.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\WonderMapScreen.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\YearTideChart.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\theme\Theme.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\theme\Tokens.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\ui\theme\Type.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\DashBitmap.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\DashWidget.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\StatWidgetBitmap.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\TideChartBitmap.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\TideClockBitmap.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\TideMiniBitmap.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\TideStatWidget.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\TideWidget.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\TideWidgetBitmap.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\TideWidgetConfigActivity.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\TideWidgetMini.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\TideWidgetReceiver.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\WidgetConfig.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\java\com\nicetide\tides\widget\WidgetUpdateWorker.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\colors.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable\ic_launcher_foreground.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable\ic_launcher_foreground_abyss.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable\ic_launcher_foreground_arctic.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable\ic_launcher_foreground_aurora.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable\ic_launcher_foreground_minimal.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable\ic_launcher_foreground_pacific.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable\ic_launcher_foreground_seaglass.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable\ic_launcher_foreground_sunset.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable\ic_widget_refresh.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable\ic_widget_settings.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable-nodpi\widget_preview_chart.png100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\drawable-nodpi\widget_preview_mini.png100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\layout\widget_loading.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\mipmap-anydpi-v26\ic_launcher.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\mipmap-anydpi-v26\ic_launcher_abyss.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\mipmap-anydpi-v26\ic_launcher_arctic.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\mipmap-anydpi-v26\ic_launcher_aurora.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\mipmap-anydpi-v26\ic_launcher_minimal.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\mipmap-anydpi-v26\ic_launcher_pacific.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\mipmap-anydpi-v26\ic_launcher_seaglass.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\mipmap-anydpi-v26\ic_launcher_sunset.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\values\colors.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\values\strings.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\values\themes.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\values-v31\themes.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_astro_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_chartvar_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_conditions_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_countdown_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_custom_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_env_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_events_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_forecast_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_marine_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_mooncal_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_quake_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_rain_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_surf_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_table_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_today_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_weather_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\dash_wind_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\file_paths.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\stat_widget_any_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\stat_widget_moon_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\stat_widget_sun_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\stat_widget_wind_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\tide_widget_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\main\res\xml\tide_widget_mini_info.xml100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\test\java\com\nicetide\tides\CoastalDataTest.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\test\java\com\nicetide\tides\FallbackSourcesTest.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\test\java\com\nicetide\tides\FormatTest.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\test\java\com\nicetide\tides\HarmonicFitTest.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\test\java\com\nicetide\tides\SolarMathTest.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\test\java\com\nicetide\tides\SpaceDataTest.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\test\java\com\nicetide\tides\TideAlertsTest.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\test\java\com\nicetide\tides\TideParserTest.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\test\java\com\nicetide\tides\WidgetDashTest.kt100%  
+	  			C:\Users\Dev\Desktop\Projects\nicetide\app\src\test\resources\tide_latest.html100%  
