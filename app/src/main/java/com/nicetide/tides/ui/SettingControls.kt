@@ -1,8 +1,10 @@
 package com.nicetide.tides.ui
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,12 +77,15 @@ fun SegControl(
             Row(Modifier.fillMaxWidth()) {
                 for ((v, label) in options) {
                     val sel = v == selected
+                    val labelColor by animateColorAsState(
+                        if (sel) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                        motionSpec(tween(TideMotion.SNAPPY)), label = "segLabel")
                     Text(
                         label,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (sel) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                        color = labelColor,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -133,9 +138,16 @@ fun ChoicePills(
 /** Toggle chip for multi-select layer sets — weather overlays, chart lanes. */
 @Composable
 fun LayerChip(label: String, on: Boolean, onClick: () -> Unit) {
-    Surface(
-        color = if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+    val container by animateColorAsState(
+        if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
             else glassColor(),
+        motionSpec(tween(TideMotion.SNAPPY)), label = "chipBg")
+    val labelColor by animateColorAsState(
+        if (on) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+        motionSpec(tween(TideMotion.SNAPPY)), label = "chipLabel")
+    Surface(
+        color = container,
         border = glassBorder(),
         shape = RoundedCornerShape(14.dp),
         onClick = onClick,
@@ -143,8 +155,7 @@ fun LayerChip(label: String, on: Boolean, onClick: () -> Unit) {
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (on) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+            color = labelColor,
             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
         )

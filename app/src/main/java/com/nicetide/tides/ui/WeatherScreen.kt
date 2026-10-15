@@ -1843,6 +1843,7 @@ private fun StatGrid(report: WeatherReport?, units: String,
     val visibleKeys = ordered.filter { it !in statsHidden }
     val hiddenKeys = ordered.filter { it in statsHidden }
     val visNow = rememberUpdatedState(visibleKeys)
+    val ambient = motionEnabled()
     var tileHPx by remember { mutableFloatStateOf(0f) }
     val gapPx = with(density) { 10.dp.toPx() }
 
@@ -1890,11 +1891,14 @@ private fun StatGrid(report: WeatherReport?, units: String,
                     val s = Offset((i % 2) * pitchX, (i / 2) * pitchY)
                     val anim = anims.getOrPut(key) {
                         Animatable(s, Offset.VectorConverter) }
-                    LaunchedEffect(s, dragKey == key) {
-                        if (dragKey != key) anim.animateTo(s,
-                            spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMedium))
+                    LaunchedEffect(s, dragKey == key, ambient) {
+                        if (dragKey != key) {
+                            if (ambient) anim.animateTo(s,
+                                spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMedium))
+                            else anim.snapTo(s)
+                        }
                     }
                     Box(
                         Modifier

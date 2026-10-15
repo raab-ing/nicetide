@@ -112,6 +112,7 @@ fun TablesScreen(
     val flowShown = !yearMode && !pastMode && data.hasTides &&
         TideMath.flowAt(data.allEvents, now) != null
     val headerCount = (if (finderShown) 1 else 0) + (if (flowShown) 1 else 0)
+    val ambient = motionEnabled()
 
     // open (and return to "all") with today at the top — earlier days stay
     // reachable by scrolling up, but the table should start at the day you
@@ -159,20 +160,28 @@ fun TablesScreen(
             }
             for ((mode, label) in periodPills) {
                 val on = rangeMode == mode
+                val pillColor by androidx.compose.animation.animateColorAsState(
+                    if (on) MaterialTheme.colorScheme.primary
+                        .copy(alpha = 0.28f) else glassColor(),
+                    motionSpec(androidx.compose.animation.core.tween(
+                        TideMotion.SNAPPY)), label = "pillBg")
+                val pillLabel by androidx.compose.animation.animateColorAsState(
+                    if (on) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface
+                            .copy(alpha = 0.8f),
+                    motionSpec(androidx.compose.animation.core.tween(
+                        TideMotion.SNAPPY)), label = "pillLabel")
                 Surface(
                     shape = androidx.compose.foundation.shape
                         .RoundedCornerShape(TideRadius.Pill),
-                    color = if (on) MaterialTheme.colorScheme.primary
-                        .copy(alpha = 0.28f) else glassColor(),
+                    color = pillColor,
                     border = glassBorder(),
                     onClick = { rangeMode = mode },
                 ) {
                     Text(
                         label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (on) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface
-                                .copy(alpha = 0.8f),
+                        color = pillLabel,
                         fontWeight = if (on) FontWeight.SemiBold
                             else FontWeight.Normal,
                         maxLines = 1, softWrap = false,
@@ -191,7 +200,8 @@ fun TablesScreen(
                             LocalDate.parse(it.date).monthValue == monthValue
                         }
                         if (idx > 0) scope.launch {
-                            listState.animateScrollToItem(idx + headerCount)
+                            if (ambient) listState.animateScrollToItem(idx + headerCount)
+                            else listState.scrollToItem(idx + headerCount)
                         }
                     },
                 ) {

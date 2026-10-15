@@ -1,6 +1,8 @@
 package com.nicetide.tides.ui.theme
 
 import android.app.Activity
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +18,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import com.nicetide.tides.data.Appearance
+import com.nicetide.tides.ui.TideMotion
+import com.nicetide.tides.ui.motionSpec
 
 /**
  * Deep-ocean navy surfaces, crisp off-white text, one seafoam accent reserved
@@ -278,9 +282,32 @@ fun NiceTideTheme(
     androidx.compose.runtime.LaunchedEffect(theme, dark) {
         com.nicetide.tides.AppIconSync.apply(iconCtx, theme)
     }
-    MaterialTheme(colorScheme = scheme, typography = NiceTideTypography) {
+    MaterialTheme(colorScheme = scheme.morphed(), typography = NiceTideTypography) {
         CompositionLocalProvider(LocalTidePalette provides palette, content = content)
     }
+}
+
+/**
+ * Sweeps the scheme's main roles through the shared morph spec instead of
+ * snapping them — a theme change lerps surfaces, text, and accents over the
+ * same duration as the canvas gradient so the whole screen shifts as one
+ * element rather than flashing. Honors reduced-motion via [motionSpec].
+ */
+@Composable
+private fun ColorScheme.morphed(): ColorScheme {
+    @Composable
+    fun c(v: Color): Color =
+        animateColorAsState(v, motionSpec(tween(TideMotion.MORPH,
+            easing = TideMotion.EaseOut)), label = "scheme").value
+    return copy(
+        primary = c(primary), onPrimary = c(onPrimary),
+        primaryContainer = c(primaryContainer), onPrimaryContainer = c(onPrimaryContainer),
+        secondary = c(secondary), background = c(background),
+        onBackground = c(onBackground), surface = c(surface),
+        onSurface = c(onSurface), surfaceVariant = c(surfaceVariant),
+        onSurfaceVariant = c(onSurfaceVariant), outline = c(outline),
+        error = c(error),
+    )
 }
 
 /**
