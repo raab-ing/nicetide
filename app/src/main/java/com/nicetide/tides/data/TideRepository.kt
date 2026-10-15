@@ -506,8 +506,15 @@ class TideRepository private constructor(private val appContext: Context) {
                 System.currentTimeMillis() - it.first < 30 * 60_000
             }?.second?.let { return@withContext Nhc.relevant(lat, lon, it) }
             // NHC (Atlantic/E Pacific) + JTWC (W Pacific/Indian/S hemi) —
-            // disjoint basins, so the union is both backup and coverage
-            (Nhc.fetch(http, json) + Jtwc.fetch(http, json)).also {
+            // mostly disjoint, but JTWC sometimes issues a backup product
+            // for an NHC-basin storm: same name within ~500 km means the
+            // same system — keep NHC's richer record (pressure, watches)
+            val nhc = Nhc.fetch(http, json)
+            val jtwc = Jtwc.fetch(http, json).filter { j ->
+                nhc.none { n -> n.name.equals(j.name, true) &&
+                    NoaaCoOps.distanceKm(n.lat, n.lon, j.lat, j.lon) < 500 }
+            }
+            (nhc + jtwc).also {
                 stormCache = System.currentTimeMillis() to it
             }.let { Nhc.relevant(lat, lon, it) }
         }
