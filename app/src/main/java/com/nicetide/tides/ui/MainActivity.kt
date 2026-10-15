@@ -86,6 +86,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -129,8 +130,17 @@ class MainActivity : ComponentActivity() {
             com.nicetide.tides.widget.EXTRA_LOCATION_SLUG)
         pendingRoute.value = intent?.getStringExtra(
             com.nicetide.tides.widget.EXTRA_ROUTE)
-        setContent { NiceTideApp(deepLink = pendingLocation,
-            deepLinkRoute = pendingRoute) }
+        // preview export — renders each widget type to PNG for the launcher's
+        // picker screenshots: am start --ez nicetide_export_previews true
+        if (intent?.getBooleanExtra("nicetide_export_previews", false) == true) {
+            lifecycleScope.launch {
+                com.nicetide.tides.widget.PreviewExport.run(this@MainActivity)
+                finish()
+            }
+        } else {
+            setContent { NiceTideApp(deepLink = pendingLocation,
+                deepLinkRoute = pendingRoute) }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

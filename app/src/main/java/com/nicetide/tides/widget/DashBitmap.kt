@@ -237,6 +237,7 @@ object DashBitmap {
         "table" to emptyList(),       // event rows
         "countdown" to emptyList(),   // hero countdown + sparkline
         "forecast" to emptyList(),    // hourly strip
+        "week" to emptyList(),        // 6-day outlook strip
         "chartvar" to emptyList(),    // variable sparkline
         "events" to emptyList(),      // sky/launch/kp rows
         "env" to emptyList(),         // advisories+storms+quakes+events
@@ -255,6 +256,7 @@ object DashBitmap {
         "table" to "Tide Table",
         "countdown" to "Tide Countdown",
         "forecast" to "Hourly Forecast",
+        "week" to "6-Day Outlook",
         "chartvar" to "Forecast Chart",
         "astro" to "Sun & Moon",
         "mooncal" to "Lunar Calendar",
@@ -310,6 +312,7 @@ object DashBitmap {
             "countdown" -> renderCountdown(c, x, y, W, H, pad)
             "table" -> renderTable(c, x, y, W, H, pad)
             "forecast" -> renderHourly(c, x, y, W, H, pad)
+            "week" -> renderWeek(c, x, y, W, H, pad)
             "chartvar" -> renderVarChart(c, x, y, W, H, pad)
             "astro" -> renderAstro(c, x, y, W, H, pad)
             "mooncal" -> renderMoonCal(c, x, y, W, H, pad)
@@ -587,6 +590,150 @@ object DashBitmap {
                 c.drawText(sTxt, cx,
                     top + labP.textSize + vP.textSize * 1.3f + labP.textSize * 1.3f,
                     paint(labP.textSize, x.subC, align = Paint.Align.CENTER))
+            }
+        }
+    }
+
+    // ---------- 6-day outlook strip ----------
+    /** Day name, condition glyph, hi°/lo° per column — the classic
+     *  forecast-strip widget. Narrow widths show fewer days rather than
+     *  unreadable slivers. */
+    private fun renderWeek(
+        c: Canvas, x: Ctx, top: Float, W: Float, H: Float, pad: Float,
+    ) {
+        fun paint(px: Float, color: Int, bold: Boolean = false,
+                  align: Paint.Align = Paint.Align.LEFT) =
+            mkPaint(x, px, color, bold, align)
+        val days = x.weather?.daily ?: emptyList()
+        val maxCols = ((W - pad * 2) / (56f * x.scale)).toInt().coerceAtLeast(3)
+        val show = days.take(min(6, maxCols))
+        if (show.isEmpty()) {
+            c.drawText("No daily forecast", pad, top + pad,
+                paint(min(pad * 0.5f, (H - top) * 0.16f), x.subC))
+            return
+        }
+        val colW = (W - pad * 2) / show.size
+        val bodyH = H - top - pad * 0.4f
+        val dayP = paint(min(colW * 0.28f, bodyH * 0.15f), x.dim(0.7f),
+            align = Paint.Align.CENTER)
+        val hiP = paint(min(colW * 0.30f, bodyH * 0.18f), x.textC,
+            bold = true, align = Paint.Align.CENTER)
+        val loP = paint(hiP.textSize * 0.78f, x.dim(0.62f),
+            align = Paint.Align.CENTER)
+        // shrink both rows until the widest temp fits its column
+        val temps = show.map {
+            (it.hiC?.let { t -> Format.temp(t, x.units, x.tempUnit) } ?: "—") to
+                (it.loC?.let { t -> Format.temp(t, x.units, x.tempUnit) } ?: "")
+        }
+        val need = temps.maxOf {
+            kotlin.math.max(hiP.measureText(it.first),
+                loP.measureText(it.second)) }
+        if (need > colW * 0.9f) {
+            val k = colW * 0.9f / need
+            hiP.textSize *= k; loP.textSize *= k
+        }
+        val textH = dayP.textSize + hiP.textSize + loP.textSize
+        val iconR = min(colW * 0.24f, (bodyH - textH) * 0.30f)
+        val today = LocalDate.now(x.offset).toString()
+        show.forEachIndexed { i, d ->
+            val cx = pad + i * colW + colW / 2
+            val label = if (d.date == today) "Today" else runCatching {
+                LocalDate.parse(d.date).dayOfWeek.getDisplayName(
+                    java.time.format.TextStyle.SHORT, Locale.US)
+            }.getOrNull() ?: "—"
+            c.drawText(label, cx, top + dayP.textSize, dayP)
+            val icY = top + dayP.textSize * 1.35f + iconR
+            drawCondIcon(c, cx, icY, iconR, d.code, d.precipProbPct, x)
+            val (hi, lo) = temps[i]
+            val hiBase = icY + iconR + hiP.textSize * 1.05f
+            c.drawText(hi, cx, hiBase, hiP)
+            c.drawText(lo, cx, hiBase + loP.textSize * 1.1f, loP)
+        }
+    }
+
+    /** Weather-condition glyph — sun / partly / cloud / fog / rain / snow /
+     *  storm. WMO `weather_code` first; precip probability is the honest
+     *  fallback when the daily feed didn't ship a code. */
+    private fun drawCondIcon(
+        c: Canvas, cx: Float, cy: Float, r: Float,
+        code: Int?, precipProbPct: Int?, x: Ctx,
+    ) {
+        val kind = when {
+            code == null -> if ((precipProbPct ?: 0) >= 40) "rain" else "sun"
+            code == 0 -> "sun"
+            code <= 2 -> "partly"
+            code == 3 -> "cloud"
+            code in 45..48 -> "fog"
+            code in 71..77 || code in 85..86 -> "snow"
+            code >= 95 -> "storm"
+            else -> "rain"     // 51–67 drizzle/rain, 80–82 showers
+        }
+        val cloudC = withAlpha(x.textC, 0.72f)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        fun cloud(ccx: Float, ccy: Float, rr: Float) {
+            fill.color = cloudC
+            c.drawCircle(ccx - rr * 0.55f, ccy + rr * 0.12f, rr * 0.55f, fill)
+            c.drawCircle(ccx, ccy - rr * 0.18f, rr * 0.72f, fill)
+            c.drawCircle(ccx + rr * 0.55f, ccy + rr * 0.10f, rr * 0.5f, fill)
+            c.drawRect(ccx - rr * 0.8f, ccy + rr * 0.1f,
+                ccx + rr * 0.82f, ccy + rr * 0.55f, fill)
+        }
+        fun drops(ccx: Float, ccy: Float, rr: Float, n: Int = 3) {
+            fill.color = TideTokens.PRIMARY
+            for (k in 0 until n) {
+                val dx = (k - (n - 1) / 2f) * rr * 0.52f
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = fill.color; style = Paint.Style.STROKE
+                    strokeWidth = rr * 0.14f; strokeCap = Paint.Cap.ROUND
+                }
+                c.drawLine(ccx + dx, ccy + rr * 0.55f,
+                    ccx + dx - rr * 0.12f, ccy + rr * 1.0f, p)
+            }
+        }
+        when (kind) {
+            "sun" -> com.nicetide.tides.ui.CelestialIcons.drawSun(
+                c, cx, cy, r * 0.62f, TideTokens.SUN, null)
+            "partly" -> {
+                com.nicetide.tides.ui.CelestialIcons.drawSun(
+                    c, cx - r * 0.35f, cy - r * 0.35f, r * 0.42f,
+                    TideTokens.SUN, null)
+                cloud(cx + r * 0.18f, cy + r * 0.18f, r * 0.75f)
+            }
+            "cloud" -> cloud(cx, cy, r * 0.9f)
+            "fog" -> {
+                cloud(cx, cy - r * 0.15f, r * 0.72f)
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = cloudC; style = Paint.Style.STROKE
+                    strokeWidth = r * 0.12f; strokeCap = Paint.Cap.ROUND
+                }
+                for (k in 0..2) c.drawLine(cx - r * 0.7f,
+                    cy + r * (0.45f + k * 0.28f),
+                    cx + r * 0.7f, cy + r * (0.45f + k * 0.28f), p)
+            }
+            "rain" -> { cloud(cx, cy - r * 0.2f, r * 0.78f)
+                drops(cx, cy - r * 0.2f, r * 0.78f) }
+            "snow" -> {
+                cloud(cx, cy - r * 0.2f, r * 0.78f)
+                fill.color = x.dim(0.8f)
+                for (k in 0 until 3) {
+                    val dx = (k - 1) * r * 0.42f
+                    c.drawCircle(cx + dx, cy - r * 0.2f + r * 0.8f,
+                        r * 0.11f, fill)
+                }
+            }
+            "storm" -> {
+                cloud(cx, cy - r * 0.25f, r * 0.78f)
+                fill.color = TideTokens.WARNING
+                val bolt = Path().apply {
+                    moveTo(cx + r * 0.08f, cy + r * 0.30f)
+                    lineTo(cx - r * 0.25f, cy + r * 0.82f)
+                    lineTo(cx - r * 0.02f, cy + r * 0.82f)
+                    lineTo(cx - r * 0.14f, cy + r * 1.25f)
+                    lineTo(cx + r * 0.28f, cy + r * 0.66f)
+                    lineTo(cx + r * 0.05f, cy + r * 0.66f)
+                    close()
+                }
+                c.drawPath(bolt, fill)
             }
         }
     }

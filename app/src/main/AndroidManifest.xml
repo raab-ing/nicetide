@@ -250,6 +250,10 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_forecast_info" />
         </receiver>
+        <receiver android:name=".widget.DashWeekReceiver" android:exported="true" android:label="@string/widget_dash_week_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_week_info" />
+        </receiver>
         <receiver android:name=".widget.DashChartVarReceiver" android:exported="true" android:label="@string/widget_dash_chartvar_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/dash_chartvar_info" />
