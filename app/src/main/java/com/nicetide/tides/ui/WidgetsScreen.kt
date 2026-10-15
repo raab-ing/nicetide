@@ -139,7 +139,7 @@ fun WidgetsScreen(modifier: Modifier = Modifier) {
         var pickerOpen by remember { mutableStateOf(false) }
         when {
             entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                WaterlineLoader()
             }
             entries!!.isEmpty() -> EmptyWidgets(context) { pickerOpen = true }
             else -> LazyColumn(

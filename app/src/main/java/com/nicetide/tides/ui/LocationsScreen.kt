@@ -322,7 +322,7 @@ fun LocationsScreen(
             Box(Modifier.widthIn(max = CONTENT_MAX_W).fillMaxWidth()
                 .padding(24.dp),
                 contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                WaterlineLoader()
             }
         }
         error?.let {
