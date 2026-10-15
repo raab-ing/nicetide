@@ -384,6 +384,9 @@ fun MiniCurve(
         // extremum dots + labels — highs stack [time, height] above the dot,
         // lows stack [height, time] below it, matching the reference.
         // markerHigh/markerLow tint the dots; label density prunes text.
+        // labelRects records every drawn text block so the time axis can
+        // yield instead of printing "10:13pm12am" at large font scales
+        val labelRects = mutableListOf<android.graphics.RectF>()
         if (showMarkers) for (e in extrema) {
             val ex = x(e.epochMillis); val ey = y(e.heightMeters)
             val high = e.type == com.nicetide.tides.data.TideType.HIGH
@@ -399,6 +402,12 @@ fun MiniCurve(
             val tw = if (labelDensity == "compact") hp.measureText(hStr)
                 else maxOf(tp.measureText(timeStr), hp.measureText(hStr))
             val lx = ex.coerceIn(tw / 2 + edgePad, w - tw / 2 - edgePad)
+            fun track(str: String, p: android.graphics.Paint, cx: Float,
+                baseline: Float) {
+                val half = p.measureText(str) / 2f
+                labelRects += android.graphics.RectF(cx - half,
+                    baseline + p.ascent(), cx + half, baseline + p.descent())
+            }
             if (high) {
                 // block above the dot: height line sits just over the dot,
                 // time line a full line-height above it
@@ -406,14 +415,18 @@ fun MiniCurve(
                 if (labelDensity == "full") {
                     val tBase = hBase + hp.ascent() - tp.descent() - lineGap
                     drawContext.canvas.nativeCanvas.drawText(timeStr, lx, tBase, tp)
+                    track(timeStr, tp, lx, tBase)
                 }
                 drawContext.canvas.nativeCanvas.drawText(hStr, lx, hBase, hp)
+                track(hStr, hp, lx, hBase)
             } else {
                 val hBase = ey + dotR + dotGap - hp.ascent()
                 drawContext.canvas.nativeCanvas.drawText(hStr, lx, hBase, hp)
+                track(hStr, hp, lx, hBase)
                 if (labelDensity == "full") {
                     val tBase = hBase + hp.descent() - tp.ascent() + lineGap
                     drawContext.canvas.nativeCanvas.drawText(timeStr, lx, tBase, tp)
+                    track(timeStr, tp, lx, tBase)
                 }
             }
         }
@@ -444,8 +457,17 @@ fun MiniCurve(
                     .format(axisFmt).lowercase(Locale.US)
                 val lx = ax.coerceIn(axisPaint.measureText(lbl) / 2 + 2f,
                     w - axisPaint.measureText(lbl) / 2 - 2f)
+                val baseline = h - 3.dp.toPx()
+                val half = axisPaint.measureText(lbl) / 2f
+                val rect = android.graphics.RectF(lx - half,
+                    baseline + axisPaint.ascent(), lx + half,
+                    baseline + axisPaint.descent())
+                // an extremum label already owns this spot — the event text
+                // is more useful than the tick
+                if (labelRects.any { android.graphics.RectF.intersects(it, rect) })
+                    continue
                 drawContext.canvas.nativeCanvas.drawText(
-                    lbl, lx, h - 3.dp.toPx(), axisPaint)
+                    lbl, lx, baseline, axisPaint)
             }
         }
 
