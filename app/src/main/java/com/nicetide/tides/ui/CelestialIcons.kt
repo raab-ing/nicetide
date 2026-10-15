@@ -250,7 +250,10 @@ fun CelestialGlyph(
     modifier: Modifier = Modifier,
     size: Dp = 26.dp,
 ) {
-    ComposeCanvas(modifier.size(size)) {
+    // glyphs sit beside scaled text — a fixed dp box reads as tiny at
+    // fontScale 1.3, so track it (capped; icons shouldn't dominate)
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    ComposeCanvas(modifier.size(size * fontScale.coerceIn(0.9f, 1.3f))) {
         val nc = drawContext.canvas.nativeCanvas
         val cx = this.size.width / 2f
         val cy = this.size.height / 2f
