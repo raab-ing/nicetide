@@ -399,10 +399,14 @@ fun WonderMapScreen(
                         val txt = Format.temp(c, units, tempUnit)
                         labelPaint.textSize = with(density) { 11.sp.toPx() }
                         labelPaint.color = Color(0xFFEAF6FD).toArgb()
-                        // soft halo under the label
+                        // soft halo under the label; stations bleeding past
+                        // the viewport edge still get a fully-readable label
                         labelPaint.setShadowLayer(6f, 0f, 0f, 0x90000000)
+                        val halfTxt = labelPaint.measureText(txt) / 2f +
+                            with(density) { 6.dp.toPx() }
                         drawContext.canvas.nativeCanvas.drawText(
-                            txt, gx, gy - rOuter - with(density) { 4.dp.toPx() },
+                            txt, gx.coerceIn(halfTxt, w - halfTxt),
+                            gy - rOuter - with(density) { 4.dp.toPx() },
                             labelPaint)
                     }
                 }
@@ -441,7 +445,6 @@ fun WonderMapScreen(
                 }
                 Surface(
                     color = if (!showEmpty) MaterialTheme.colorScheme.primary
-                        .copy(alpha = 0.4f)
                         else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                     shape = RoundedCornerShape(10.dp), border = glassBorder()) {
                     IconButton(onClick = { showEmpty = !showEmpty },
@@ -450,7 +453,9 @@ fun WonderMapScreen(
                             if (showEmpty)
                                 "Hide stations with no current data"
                             else "Show all stations, even offline ones",
-                            tint = MaterialTheme.colorScheme.onSurface)
+                            tint = if (!showEmpty)
+                                MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }

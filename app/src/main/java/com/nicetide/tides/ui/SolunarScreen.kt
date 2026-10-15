@@ -655,7 +655,10 @@ private fun TwilightGrid(
         Triple("Astro Dawn", t(com.nicetide.tides.data.SolarMath.ZENITH_ASTRO, true),
             "Astro Dusk" to t(com.nicetide.tides.data.SolarMath.ZENITH_ASTRO, false)),
     )
-    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // the two column pairs sit as a unit — letting them stretch the full
+    // card leaves a dead gutter down the middle on tablets
+    Column(Modifier.padding(top = 10.dp).widthIn(max = 460.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for ((dawnLabel, dawnTime, dusk) in rows) {
             Row(Modifier.fillMaxWidth()) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {

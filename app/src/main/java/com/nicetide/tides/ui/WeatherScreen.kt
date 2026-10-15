@@ -888,6 +888,9 @@ private fun WeatherMap(
     val arrowPaint = remember {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = android.graphics.Paint.Align.CENTER
+            // dark halo under every map label — white text is unreadable on
+            // light OSM tiles without it
+            setShadowLayer(6f, 0f, 0f, 0xB0000000.toInt())
         }
     }
     arrowPaint.textSize = with(density) { 12.sp.toPx() }
@@ -1251,7 +1254,7 @@ private fun WeatherMap(
                     if (onLayersChange != null) {
                         Surface(
                             color = if (filterOpen)
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                                MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
                             shape = RoundedCornerShape(10.dp),
                             border = glassBorder()) {
@@ -1259,7 +1262,9 @@ private fun WeatherMap(
                                 modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Outlined.FilterList,
                                     "Map layer filters",
-                                    tint = MaterialTheme.colorScheme.onSurface)
+                                    tint = if (filterOpen)
+                                        MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -1407,7 +1412,7 @@ private fun StatTile(
                     Spacer(Modifier.weight(1f))
                     Icon(Icons.Outlined.Map, "Opens the map",
                         tint = MaterialTheme.colorScheme.onSurface
-                            .copy(alpha = 0.35f),
+                            .copy(alpha = 0.5f),
                         modifier = Modifier.size(12.dp))
                 }
             }
