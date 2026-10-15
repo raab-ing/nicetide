@@ -101,6 +101,12 @@ object Format {
             }
         }
 
+    /** Precipitation — mm source. Follows the height pref like "auto" does
+     *  everywhere else: ft → inches, m → millimeters. */
+    fun precip(mm: Double, units: String): String =
+        if (units == "ft") "%.2f in".format(Locale.US, mm / 25.4)
+        else "%.1f mm".format(Locale.US, mm)
+
     /** Sea-level pressure — hPa source. "auto" follows the height pref
      *  (ft → inHg, m → hPa). mb ≈ hPa, labeled hPa. */
     fun pressure(hPa: Double, units: String, pressureUnit: String = "auto"): String =
