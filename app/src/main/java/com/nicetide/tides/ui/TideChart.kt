@@ -330,7 +330,9 @@ fun TideChart(
             val bx1 = x(r.last)
             val bw = bx1 - bx0
             if (bw <= 0f) continue
-            val feather = min(with(density) { 24.dp.toPx() }, bw / 3f)
+            // wider dusk ramp — same recipe as MiniCurve so both charts
+            // fade into night identically
+            val feather = min(with(density) { 40.dp.toPx() }, bw / 3f)
             val f = feather / bw
             drawRect(
                 brush = Brush.horizontalGradient(
