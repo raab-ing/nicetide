@@ -4,7 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +33,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,7 +108,6 @@ fun SolunarScreen(
     // ---- jiggle/edit mode (iOS-style arrange, same as Forecast) ----
     val context = LocalContext.current
     val repo = remember { TideRepository.get(context) }
-    val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val listState = rememberLazyListState()
     var editMode by remember { mutableStateOf(false) }
@@ -122,6 +120,22 @@ fun SolunarScreen(
     var cardDragStart by remember { mutableFloatStateOf(0f) }
     var cardDragAccum by remember { mutableFloatStateOf(0f) }
     var cardDragSize by remember { mutableIntStateOf(0) }
+
+    // While a module is held near a viewport edge, keep the page
+    // scrolling — drag callbacks stop when the finger parks, so the
+    // auto-scroll has to live on a frame tick of its own.
+    androidx.compose.runtime.LaunchedEffect(cardDragKey) {
+        if (cardDragKey == null) return@LaunchedEffect
+        while (true) {
+            val vp = listState.layoutInfo
+            val center = cardDragStart + cardDragAccum + cardDragSize / 2f
+            if (center > vp.viewportEndOffset - 160f)
+                listState.scroll { scrollBy(30f) }
+            else if (center < vp.viewportStartOffset + 160f)
+                listState.scroll { scrollBy(-30f) }
+            kotlinx.coroutines.delay(16)
+        }
+    }
 
     val cardPresent = mapOf(
         "sun" to true,
@@ -233,23 +247,26 @@ fun SolunarScreen(
                         }
                 }
                 if (editMode) {
-                    // intercept all touches so card gestures don't
-                    // swallow the drag
+                    // Long-press claims a module for reordering — plain
+                    // swipes must keep scrolling the page (iOS-style);
+                    // edge auto-scroll runs on the drag loop below.
                     Box(Modifier.matchParentSize().pointerInput(key) {
-                        detectDragGestures(
+                        detectDragGesturesAfterLongPress(
                             onDragStart = {
                                 val info = listState.layoutInfo
                                     .visibleItemsInfo
                                     .firstOrNull { it.key == key }
-                                    ?: return@detectDragGestures
+                                    ?: return@detectDragGesturesAfterLongPress
                                 cardDragKey = key
                                 cardDragSize = info.size
                                 cardDragStart = info.offset.toFloat()
                                 cardDragAccum = 0f
+                                haptics.performHapticFeedback(
+                                    HapticFeedbackType.LongPress)
                             },
                             onDrag = { change, d ->
                                 if (cardDragKey != key)
-                                    return@detectDragGestures
+                                    return@detectDragGesturesAfterLongPress
                                 change.consume()
                                 cardDragAccum += d.y
                                 val center = cardDragStart + cardDragAccum +
@@ -280,14 +297,6 @@ fun SolunarScreen(
                                             HapticFeedbackType.TextHandleMove)
                                     }
                                 }
-                                val vp = listState.layoutInfo
-                                if (center > vp.viewportEndOffset - 140f)
-                                    scope.launch {
-                                        listState.scroll { scrollBy(42f) } }
-                                else if (center <
-                                    vp.viewportStartOffset + 140f)
-                                    scope.launch {
-                                        listState.scroll { scrollBy(-42f) } }
                             },
                             onDragEnd = { cardDragKey = null },
                             onDragCancel = { cardDragKey = null },

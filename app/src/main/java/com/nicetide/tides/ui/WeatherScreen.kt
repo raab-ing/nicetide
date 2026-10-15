@@ -11,7 +11,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -236,7 +236,6 @@ fun WeatherScreen(
     // ---- jiggle/edit mode (iOS-style arrange) ----
     val context = LocalContext.current
     val repo = remember { TideRepository.get(context) }
-    val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val listState = rememberLazyListState()
     var editMode by remember { mutableStateOf(false) }
@@ -257,8 +256,11 @@ fun WeatherScreen(
         "advisories" to data.advisories.isNotEmpty(),
         "storms" to storms.isNotEmpty(),
         "stats" to true,
+        "goscore" to true,
         "hourly" to true,
         "daily" to (report?.daily?.isNotEmpty() == true),
+        "marine7" to (report?.marineDaily
+            ?.any { it.swellHeightMaxM != null } == true),
     )
     val visibleCards = cardOrder.filter {
         cardPresent[it] == true && it !in cardsHidden }
@@ -273,6 +275,22 @@ fun WeatherScreen(
         when {
             fingerWinY > bot -> listState.scroll { scrollBy(42f) }
             fingerWinY < top -> listState.scroll { scrollBy(-42f) }
+        }
+    }
+
+    // While a module is held near a viewport edge, keep the page
+    // scrolling — drag callbacks stop when the finger parks, so the
+    // auto-scroll has to live on a frame tick of its own.
+    LaunchedEffect(cardDragKey) {
+        if (cardDragKey == null) return@LaunchedEffect
+        while (true) {
+            val vp = listState.layoutInfo
+            val center = cardDragStart + cardDragAccum + cardDragSize / 2f
+            if (center > vp.viewportEndOffset - 160f)
+                listState.scroll { scrollBy(30f) }
+            else if (center < vp.viewportStartOffset + 160f)
+                listState.scroll { scrollBy(-30f) }
+            kotlinx.coroutines.delay(16)
         }
     }
 
@@ -372,23 +390,29 @@ fun WeatherScreen(
                         }
                 }
                 if (editMode) {
-                    // intercept all touches — cards with their own gestures
-                    // (the map) would otherwise swallow the drag
-                    Box(Modifier.matchParentSize().pointerInput(key) {
-                        detectDragGestures(
+                    // Long-press claims a module for reordering — plain
+                    // swipes must keep scrolling the page (iOS-style).
+                    // The overlay also stops inner gestures (the map)
+                    // from swallowing the drag. The stats card is exempt:
+                    // its own tiles are the arrangeable unit inside.
+                    if (key != "stats") Box(Modifier.matchParentSize()
+                        .pointerInput(key) {
+                        detectDragGesturesAfterLongPress(
                             onDragStart = {
                                 val info = listState.layoutInfo
                                     .visibleItemsInfo
                                     .firstOrNull { it.key == key }
-                                    ?: return@detectDragGestures
+                                    ?: return@detectDragGesturesAfterLongPress
                                 cardDragKey = key
                                 cardDragSize = info.size
                                 cardDragStart = info.offset.toFloat()
                                 cardDragAccum = 0f
+                                haptics.performHapticFeedback(
+                                    HapticFeedbackType.LongPress)
                             },
                             onDrag = { change, d ->
                                 if (cardDragKey != key)
-                                    return@detectDragGestures
+                                    return@detectDragGesturesAfterLongPress
                                 change.consume()
                                 cardDragAccum += d.y
                                 val center = cardDragStart + cardDragAccum +
@@ -420,14 +444,6 @@ fun WeatherScreen(
                                             HapticFeedbackType.TextHandleMove)
                                     }
                                 }
-                                val vp = listState.layoutInfo
-                                if (center > vp.viewportEndOffset - 140f)
-                                    scope.launch {
-                                        listState.scroll { scrollBy(42f) } }
-                                else if (center <
-                                    vp.viewportStartOffset + 140f)
-                                    scope.launch {
-                                        listState.scroll { scrollBy(-42f) } }
                             },
                             onDragEnd = { cardDragKey = null },
                             onDragCancel = { cardDragKey = null },
@@ -1970,7 +1986,7 @@ private fun StatGrid(report: WeatherReport?, units: String,
                             .onGloballyPositioned {
                                 tileWinY[key] = it.positionInWindow().y }
                             .pointerInput(key) {
-                                detectDragGestures(
+                                detectDragGesturesAfterLongPress(
                                     onDragStart = {
                                         dragKey = key
                                         val vi = visNow.value.indexOf(key)
@@ -1978,10 +1994,12 @@ private fun StatGrid(report: WeatherReport?, units: String,
                                             (vi % 2) * pitchX,
                                             (vi / 2) * pitchY)
                                         dragAccum = Offset.Zero
+                                        haptics.performHapticFeedback(
+                                            HapticFeedbackType.LongPress)
                                     },
                                     onDrag = { change, d ->
                                         if (dragKey != key)
-                                            return@detectDragGestures
+                                            return@detectDragGesturesAfterLongPress
                                         change.consume()
                                         dragAccum += d
                                         scope.launch {
