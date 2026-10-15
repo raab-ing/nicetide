@@ -672,8 +672,7 @@ private fun StationCard(
                     obs.pressureHpa?.let {
                         "Pressure" to Format.pressure(it, units, pressureUnit) },
                     obs.precipTodayMm?.let {
-                        "Rain today" to if (units == "ft")
-                            "%.2f in".format(it / 25.4) else "%.1f mm".format(it) },
+                        "Rain today" to Format.precip(it, units) },
                     obs.uv?.let { "UV" to "%.0f".format(it) },
                     obs.solarWm2?.let { "Solar" to "%.0f W/m²".format(it) },
                 )
@@ -770,10 +769,7 @@ private fun PwsHistory(
     fun fmtT(c: Double?) = c?.let { Format.temp(it, units, tempUnit) } ?: "—"
     fun fmtW(kmh: Double?) =
         kmh?.let { Format.windSpeed(it, units, windUnit) } ?: "—"
-    fun fmtRain(mm: Double?) = mm?.let {
-        if (units == "ft") "%.2f in".format(it / 25.4)
-        else "%.1f mm".format(it)
-    } ?: "—"
+    fun fmtRain(mm: Double?) = mm?.let { Format.precip(it, units) } ?: "—"
     fun hiLo(lo: Double?, hi: Double?, f: (Double) -> String): String =
         if (lo == null && hi == null) "—"
         else "${lo?.let(f) ?: "—"} / ${hi?.let(f) ?: "—"}"
