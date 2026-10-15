@@ -3,6 +3,7 @@ package com.nicetide.tides.data
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
@@ -690,7 +691,10 @@ class TideRepository private constructor(private val appContext: Context) {
     suspend fun getTides(slug: String? = null, forceRefresh: Boolean = false): TideData =
         withContext(Dispatchers.IO) {
             val loc = slug ?: selectedLocation.slug
+            // memory cache first, then the disk cache — a restart within
+            // the freshness window serves instantly with zero network
             val mem = cached?.takeIf { it.locationSlug == loc }
+                ?: readCache(loc)
 
             val fresh = mem?.let { isFresh(it) } == true
             if (fresh && !forceRefresh) return@withContext mem!!.let {
@@ -702,8 +706,12 @@ class TideRepository private constructor(private val appContext: Context) {
                 // days carry synthesized sun/moon so astro screens still work
                 var data = if (prefs.getBoolean("notides_$loc", false))
                     buildTideless(loc, mem) else fetchPrimary(loc, mem)
-                val advisories = fetchAdvisories(data)
-                val obs = fetchTemps(data)
+                // advisories + obs enrichment only need the coords — run
+                // them concurrently instead of stacking their latencies
+                val advDeferred = async { fetchAdvisories(data) }
+                val obsDeferred = async { fetchTemps(data) }
+                val advisories = advDeferred.await()
+                val obs = obsDeferred.await()
                 if (advisories.isNotEmpty()) data = data.copy(advisories = advisories)
                 if (obs.waterTempC != null) data = data.copy(waterTempC = obs.waterTempC)
                 if (obs.airTempC != null) data = data.copy(airTempC = obs.airTempC)
@@ -1438,8 +1446,8 @@ class TideRepository private constructor(private val appContext: Context) {
             air = Awc.nearest(http, json, lat, lon)?.tempC
         }
         if (water == null || air == null) {
-            val r = OpenMeteo.fetch(http, json, lat, lon)
-            if (r != null) weatherCache = (lat to lon) to r
+            // the shared cached chain — not a second direct Open-Meteo call
+            val r = weatherReport(lat, lon)
             if (water == null) water = r?.waterTempC
             if (air == null) air = r?.airTempC
         }
@@ -1460,6 +1468,14 @@ class TideRepository private constructor(private val appContext: Context) {
         if (!f.exists()) return null
         json.decodeFromString(TideData.serializer(), f.readText()).also { cached = it }
     }.getOrNull()
+
+    /** Disk cache for [slug], warmed into memory — the VM's instant-paint
+     *  path on cold start / location switch. May be stale; the caller
+     *  always follows with a real refresh. */
+    suspend fun peekDiskCache(slug: String): TideData? =
+        withContext(Dispatchers.IO) {
+            readCache(slug)?.let { it.copy(locationName = nameFor(slug, it)) }
+        }
 
     /**
      * True when this slug has a cached tide series — the harmonic fallback
