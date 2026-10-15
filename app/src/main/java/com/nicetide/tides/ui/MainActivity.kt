@@ -866,10 +866,10 @@ private fun StaleBanner(state: TideViewModel.UiState, onRetry: () -> Unit) {
     }
 }
 
-/** Rotating quips under the waterline loader — "Reading the water…" leads.
- *  The rotation isn't the whole list: each day four jokes are drawn from a
- *  date-seeded shuffle, so a load screen cycles that day's set instead of
- *  replaying the same first few entries every session. */
+/** Rotating quips under the waterline loader — "Reading the water…" leads
+ *  the pool. The joke order is shuffled once per day (stable flavor within
+ *  a day, reshuffled tomorrow) and each load starts at a random index, so
+ *  fast loads still show variety instead of replaying the head entry. */
 private val LOADING_LINES = listOf(
     "Reading the water…",
     "Negotiating with Neptune…",
@@ -977,13 +977,16 @@ private fun LoadingOrError(state: TideViewModel.UiState, onRetry: (() -> Unit)? 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 WaterlineLoader()
                 Spacer(Modifier.height(10.dp))
-                // rotating quips — a soft crossfade swap over today's four
-                // jokes; reduced motion gets a single random line instead
+                // rotating quips — each load starts at a random joke
+                // instead of always "Reading the water…" (loads under 3 s
+                // never advanced past index 0); reduced motion gets a
+                // single random line instead of the crossfade rotation
                 val ambient = motionEnabled()
                 val pool = androidx.compose.runtime.remember {
                     listOf(LOADING_LINES.first()) + dailyQuips() }
                 var lineIdx by androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableIntStateOf(0) }
+                    androidx.compose.runtime.mutableIntStateOf(
+                        pool.indices.random()) }
                 androidx.compose.runtime.LaunchedEffect(ambient) {
                     if (!ambient) {
                         lineIdx = pool.indices.random()
