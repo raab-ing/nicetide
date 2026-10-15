@@ -381,6 +381,17 @@ object TideWidgetBitmap {
         if (config.showEvents && span <= 4L * 86400_000L) {
             val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textC }
             val placedLabels = mutableListOf<RectF>()
+            // the "Now" tag sits in the top band — extrema labels must dodge
+            // it like any other placed label or the two texts collide
+            if (S.nowTag && now in from..toMillis) {
+                val tagBase = chartY + padT + 2f * bdp + lsz * 0.7f +
+                    S.nowTagDY * ky
+                val tagL = nx + 5f * bdp + S.nowTagDX * kx
+                val tagW = paint(fLblSize, textC,
+                    align = Paint.Align.LEFT).measureText("Now")
+                placedLabels.add(RectF(tagL - 3f * bdp, tagBase - lsz,
+                    tagL + tagW + 3f * bdp, tagBase + lsz * 0.3f))
+            }
             // nudge rc right past any already-placed label it overlaps
             fun declutter(rc: RectF, rightLim: Float) {
                 for (o in placedLabels) {
