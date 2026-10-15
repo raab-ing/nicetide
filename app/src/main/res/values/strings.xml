@@ -35,6 +35,8 @@
     <string name="widget_dash_countdown_desc">Time until the next high or low tide</string>
     <string name="widget_dash_forecast_name">NiceTide forecast</string>
     <string name="widget_dash_forecast_desc">The next hours of a variable you choose</string>
+    <string name="widget_dash_week_name">NiceTide outlook</string>
+    <string name="widget_dash_week_desc">Six days ahead — condition, high, and low</string>
     <string name="widget_dash_chartvar_name">NiceTide chart</string>
     <string name="widget_dash_chartvar_desc">A forecast variable chart you configure</string>
     <string name="widget_dash_astro_name">NiceTide sky</string>
