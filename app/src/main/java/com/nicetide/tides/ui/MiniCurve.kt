@@ -124,6 +124,11 @@ fun MiniCurve(
     val axisPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER; fontFeatureSettings = "tnum" } }
+    // scrub pill + pinned-extremum card share one paint — allocating it in
+    // the draw block meant a fresh Paint every frame during a scrub drag
+    val pillPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            isFakeBoldText = true; fontFeatureSettings = "tnum" } }
     val eventFmt = remember(timeFormat) {
         DateTimeFormatter.ofPattern(
             if (timeFormat == "24") "HH:mm" else "h:mma", Locale.US) }
@@ -299,7 +304,9 @@ fun MiniCurve(
                 val bx0 = x(r.first); val bx1 = x(r.last)
                 val bw = bx1 - bx0
                 if (bw <= 0f) continue
-                val feather = minOf(24.dp.toPx(), bw / 3f)
+                // dusk is soft in every direction — a ~80px ramp makes the
+                // time edge read as twilight, not a switch
+                val feather = minOf(40.dp.toPx(), bw / 3f)
                 val f = feather / bw
                 // dusk is soft in every direction — the horizontal feather
                 // eases the time edges while a slice stack melts the band's
@@ -488,10 +495,9 @@ fun MiniCurve(
                 // "3:45 PM · 12.4 ft" pill, edge-clamped, parked above the dot
                 val tStr = Format.time(t, offset, timeFormat)
                 val label = "$tStr  ·  ${Format.heightWithUnit(hm, units)}"
-                val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                val lp = pillPaint.apply {
                     textAlign = Paint.Align.CENTER; color = android.graphics.Color.WHITE
-                    textSize = 14.sp.toPx(); isFakeBoldText = true
-                    fontFeatureSettings = "tnum"
+                    textSize = 14.sp.toPx()
                 }
                 val padX = 10f.dp.toPx(); val padY = 7f.dp.toPx()
                 val tw = lp.measureText(label)
@@ -520,14 +526,13 @@ fun MiniCurve(
             drawCircle(Color(nowArgb).copy(alpha = 0.5f), dotR + 7f, Offset(ex, ey),
                 style = Stroke(1.5f.dp.toPx()))
             drawCircle(Color(nowArgb), dotR + 2f, Offset(ex, ey))
-            val tStr = Instant.ofEpochMilli(e.epochMillis).atZone(offset).format(
-                DateTimeFormatter.ofPattern(
-                    if (timeFormat == "24") "H:mm" else "h:mm a", Locale.US))
+            val tStr = Instant.ofEpochMilli(e.epochMillis).atZone(offset)
+                .format(eventFmt).lowercase(Locale.US)
             val label = (if (e.type == com.nicetide.tides.data.TideType.HIGH) "High  " else "Low   ") +
                 "$tStr  ·  ${Format.heightWithUnit(e.heightMeters, units)}"
-            val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val lp = pillPaint.apply {
                 textAlign = Paint.Align.LEFT; color = android.graphics.Color.WHITE
-                textSize = 14.sp.toPx(); isFakeBoldText = true
+                textSize = 14.sp.toPx(); alpha = 255
             }
             val padX = 12f.dp.toPx(); val padY = 8f.dp.toPx()
             val tw = lp.measureText(label)
