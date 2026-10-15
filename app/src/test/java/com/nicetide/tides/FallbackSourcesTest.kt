@@ -2,6 +2,7 @@ package com.nicetide.tides
 
 import com.nicetide.tides.data.HarmonicFit
 import com.nicetide.tides.data.MetNo
+import com.nicetide.tides.data.Ndbc
 import com.nicetide.tides.data.MoonPhase
 import com.nicetide.tides.data.Slackwater
 import com.nicetide.tides.data.TideParser
@@ -149,5 +150,58 @@ class FallbackSourcesTest {
         val illum = MoonPhase.illumFromAge(14.7)
         assertTrue(illum > 0.95)
         assertTrue(MoonPhase.illumFromAge(0.1) < 0.01)
+    }
+
+    // ---------------- NDBC realtime2 parsing ----------------
+
+    /** Real-shape realtime2 row: 2-digit year, "MM" for missing sensors,
+     *  newest row first. Guards the year-2000 normalization and the
+     *  m/s→km/h wind conversion. */
+    @Test
+    fun ndbcParsesRealtime() {
+        val body = """
+            #YY  MM DD hh mm WDIR WSPD  GST  WVHT   DPD   APD MWD   PRES  ATMP  WTMP  DEWP  VIS PTDY  TIDE
+            #yr  mo dy hr mn deg m/s   m/s    m     sec   sec deg    hPa  degC  degC  degC  nmi  hPa    ft
+            26   10 15 12 00 210   5.1  6.2  1.9  11.0   7.5 250  1017.2  18.4  16.1    MM   MM   MM    MM
+            26   10 15 11 00 205   4.8  5.9  1.8  10.5   7.4 248  1017.5  18.1  16.0  15.2   MM   MM    MM
+        """.trimIndent()
+        val obs = Ndbc.parseRealtime("46026", body)!!
+        // "26" must land in 2026, not year 26 AD
+        assertEquals(2026, java.time.Instant.ofEpochMilli(obs.atMillis)
+            .atZone(java.time.ZoneOffset.UTC).year)
+        assertEquals(18.36, obs.windKmh!!, 0.01)      // 5.1 m/s × 3.6
+        assertEquals(22.32, obs.gustKmh!!, 0.01)
+        assertEquals(1.9, obs.waveM!!, 0.001)
+        assertEquals(11.0, obs.domPeriodS!!, 0.001)
+        assertEquals(18.4, obs.airC!!, 0.01)
+        assertEquals(16.1, obs.waterC!!, 0.01)
+        assertEquals(1017.2, obs.presHpa!!, 0.01)
+    }
+
+    @Test
+    fun ndbcParsesFourDigitYear() {
+        // current realtime2 files emit 2026-style years — must not be
+        // mangled by the 2-digit normalization path
+        val body = """
+            #YY  MM DD hh mm WDIR WSPD  GST  WVHT   DPD   APD MWD   PRES  ATMP  WTMP
+            2026 10 15 06 50 280   2.0  3.0   1.3   16.0  8.1 269  1020.1  15.7   MM
+        """.trimIndent()
+        val obs = Ndbc.parseRealtime("46026", body)!!
+        assertEquals(2026, java.time.Instant.ofEpochMilli(obs.atMillis)
+            .atZone(java.time.ZoneOffset.UTC).year)
+        assertEquals(1.3, obs.waveM!!, 0.001)
+    }
+
+    @Test
+    fun ndbcAllMissingYieldsNulls() {
+        val body = """
+            #YY  MM DD hh mm WDIR WSPD  GST  WVHT   DPD   APD MWD   PRES  ATMP  WTMP
+            26   10 15 12 00  MM    MM   MM    MM    MM    MM  MM      MM    MM    MM
+        """.trimIndent()
+        val obs = Ndbc.parseRealtime("00000", body)!!
+        assertNull(obs.waveM)
+        assertNull(obs.waterC)
+        assertNull(obs.airC)
+        assertNull(obs.windKmh)
     }
 }

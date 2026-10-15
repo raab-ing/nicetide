@@ -36,7 +36,7 @@ data class Storm(
     val moveDirDeg: Int?,
     /** Forward speed, mph (NHC advisories are in mph). */
     val moveSpeedMph: Int?,
-    /** "ep" (East Pacific) or "al" (Atlantic). */
+    /** "ep"/"al" (NHC) or "wp"/"io"/"sh" (JTWC product prefix). */
     val basin: String,
     val advisoryNum: String,
     /** Advisory issuance time, epoch millis. */
@@ -162,7 +162,10 @@ object Nhc {
      * Gulf storms). Sorted nearest-first, capped at 4.
      */
     fun relevant(lat: Double, lon: Double, storms: List<Storm>): List<Storm> {
-        val basin = basinFor(lon)
+        // every southern-hemisphere system is a JTWC "sh" product — the
+        // lon-only basinFor would strand a NZ/Fiji/S.Indian station in a
+        // basin that never contains its storms
+        val basin = if (lat < 0) "sh" else basinFor(lon)
         return storms
             .map { it to WeatherAlerts.earthKm(lat, lon, it.lat, it.lon) }
             // ~930 mi flat, ~1240 mi for a same-basin storm — beyond that

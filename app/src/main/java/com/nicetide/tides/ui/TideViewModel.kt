@@ -155,7 +155,12 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
                 if (data.observedStation != null) {
                     viewModelScope.launch {
                         repo.observedSeries(data)?.let { s ->
-                            _state.update { it.copy(observedSeries = s) }
+                            _state.update {
+                                // a station switch mid-flight must not let
+                                // the old gauge's series land on the new one
+                                if (it.data?.locationSlug == data.locationSlug)
+                                    it.copy(observedSeries = s) else it
+                            }
                         }
                     }
                 }

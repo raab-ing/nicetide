@@ -188,7 +188,7 @@ object Ndbc {
 
     /** realtime2 text — column names in the first comment row, "MM" for
      *  missing sensors; first data row is the newest. */
-    private fun parseRealtime(id: String, body: String): Obs? {
+    internal fun parseRealtime(id: String, body: String): Obs? {
         val lines = body.lines().filter { it.isNotBlank() }
         val header = lines.firstOrNull { it.startsWith("#YY") }
             ?.removePrefix("#")?.split(Regex("\\s+"))
@@ -198,9 +198,14 @@ object Ndbc {
             ?.split(Regex("\\s+")) ?: return null
         fun num(col: String): Double? = idx[col]?.let { i ->
             row.getOrNull(i)?.takeIf { it != "MM" }?.toDoubleOrNull() }
+        val y2 = row.getOrNull(0)?.toIntOrNull() ?: return null
         val t = runCatching {
             LocalDateTime.of(
-                row[0].toInt(), row[1].toInt(), row[2].toInt(),
+                // the YY column is 2-digit on older feeds, 4-digit on the
+                // current realtime2 files — normalize so "26" can never
+                // become year 26 AD
+                if (y2 < 100) 2000 + y2 else y2,
+                row[1].toInt(), row[2].toInt(),
                 row[3].toInt(), row[4].toInt())
                 .toInstant(ZoneOffset.UTC).toEpochMilli()
         }.getOrDefault(0L)
