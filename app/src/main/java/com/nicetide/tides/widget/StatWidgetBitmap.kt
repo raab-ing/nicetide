@@ -11,7 +11,6 @@ import com.nicetide.tides.data.WeatherReport
 import com.nicetide.tides.ui.CelestialIcons
 import com.nicetide.tides.ui.theme.TideTokens
 import java.time.Instant
-import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -50,18 +49,8 @@ object StatWidgetBitmap {
         String.format(Locale.US, "%.1f ft", m * 3.28084)
         else String.format(Locale.US, "%.1f m", m)
 
-    private fun compass(deg: Double?): String {
-        if (deg == null) return "—"
-        val dirs = arrayOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
-            "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
-        return dirs[((deg / 22.5) + 0.5).toInt() and 15]
-    }
-
-    private fun withAlpha(color: Int, a: Float) = android.graphics.Color.argb(
-        (android.graphics.Color.alpha(color) * a).toInt().coerceIn(0, 255),
-        android.graphics.Color.red(color),
-        android.graphics.Color.green(color),
-        android.graphics.Color.blue(color))
+    private fun compass(deg: Double?): String =
+        deg?.let { com.nicetide.tides.ui.Format.compass16(it) } ?: "—"
 
     fun render(
         kind: String,

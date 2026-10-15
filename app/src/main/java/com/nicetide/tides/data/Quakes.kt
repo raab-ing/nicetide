@@ -8,7 +8,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -59,15 +58,12 @@ object Usgs {
         val start = Instant.ofEpochMilli(System.currentTimeMillis() - 7 * 86400_000L)
             .atOffset(ZoneOffset.UTC).format(DateTimeFormatter.ISO_LOCAL_DATE)
         return runCatching {
-            val req = Request.Builder()
-                .url("https://earthquake.usgs.gov/fdsnws/event/1/query" +
+            val body = fetchText(http,
+                "https://earthquake.usgs.gov/fdsnws/event/1/query" +
                     "?format=geojson&latitude=$lat&longitude=$lon" +
                     "&maxradiuskm=800&minmagnitude=4&limit=40" +
-                    "&orderby=time&starttime=$start")
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return emptyList()
-                json.parseToJsonElement(resp.body!!.string())
+                    "&orderby=time&starttime=$start") ?: return emptyList()
+            json.parseToJsonElement(body)
                     .jsonObject["features"]?.jsonArray?.mapNotNull { feat ->
                         val f = feat.jsonObject
                         val p = f["properties"]?.jsonObject
@@ -101,7 +97,6 @@ object Usgs {
                                 ?: p["cdi"]?.jsonPrimitive?.doubleOrNull,
                         )
                     } ?: emptyList()
-            }
         }.getOrDefault(emptyList())
             // nearest first — the orderby param is "time" now, so the
             // proximity contract lives here instead of in the request

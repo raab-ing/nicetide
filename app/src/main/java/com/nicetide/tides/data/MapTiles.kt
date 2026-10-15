@@ -10,10 +10,7 @@ import kotlin.math.PI
 import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.floor
 import kotlin.math.ln
-import kotlin.math.pow
-import kotlin.math.sin
 import kotlin.math.tan
 
 /**
@@ -117,20 +114,14 @@ object MapTiles {
 
     /** Latest radar frame path from RainViewer's public index, or null. */
     fun rainviewerPath(http: OkHttpClient): Pair<String, String>? {
-        return runCatching {
-            val req = Request.Builder()
-                .url("https://api.rainviewer.com/public/weather-maps.json")
-                .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@runCatching null
-                val body = resp.body?.string() ?: return@runCatching null
-                val host = Regex("\"host\"\\s*:\\s*\"([^\"]+)\"").find(body)
-                    ?.groupValues?.get(1) ?: "https://tilecache.rainviewer.com"
-                val path = Regex("\"path\"\\s*:\\s*\"([^\"]+)\"").find(body)
-                    ?.groupValues?.get(1) ?: return@runCatching null
-                host to path
-            }
-        }.getOrNull()
+        val body = fetchText(http,
+            "https://api.rainviewer.com/public/weather-maps.json")
+            ?: return null
+        val host = Regex("\"host\"\\s*:\\s*\"([^\"]+)\"").find(body)
+            ?.groupValues?.get(1) ?: "https://tilecache.rainviewer.com"
+        val path = Regex("\"path\"\\s*:\\s*\"([^\"]+)\"").find(body)
+            ?.groupValues?.get(1) ?: return null
+        return host to path
     }
 
     fun radarUrl(host: String, path: String, z: Int, x: Int, y: Int) =

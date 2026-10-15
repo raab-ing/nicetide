@@ -6,7 +6,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.time.OffsetDateTime
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -29,7 +28,6 @@ import kotlin.math.sqrt
  */
 object WeatherAlerts {
 
-    private const val UA = "NiceTide/1.0 (tide app)"
 
     fun fetch(http: OkHttpClient, json: Json, lat: Double, lon: Double): List<Advisory> {
         val out = mutableListOf<Advisory>()
@@ -42,14 +40,10 @@ object WeatherAlerts {
     // ---------------- NWS (US) ----------------
 
     private fun nws(http: OkHttpClient, json: Json, lat: Double, lon: Double): List<Advisory> {
-        val req = Request.Builder()
-            .url("https://api.weather.gov/alerts/active?point=$lat,$lon")
-            .header("User-Agent", UA)
-            .header("Accept", "application/geo+json")
-            .build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            val root = json.parseToJsonElement(resp.body!!.string()).jsonObject
+        val root = fetchJsonObject(http, json,
+            "https://api.weather.gov/alerts/active?point=$lat,$lon",
+            headers = arrayOf("Accept" to "application/geo+json"))
+            ?: return emptyList()
             return root["features"]?.jsonArray?.mapNotNull { f ->
                 val p = f.jsonObject["properties"]?.jsonObject ?: return@mapNotNull null
                 val event = p["event"]?.jsonPrimitive?.contentOrNull
@@ -77,7 +71,6 @@ object WeatherAlerts {
                     urgency = p["urgency"]?.jsonPrimitive?.contentOrNull ?: "",
                 )
             }?.take(4) ?: emptyList()
-        }
     }
 
     /**
@@ -105,14 +98,9 @@ object WeatherAlerts {
     // ---------------- MET Norway (Europe) ----------------
 
     private fun metNo(http: OkHttpClient, json: Json, lat: Double, lon: Double): List<Advisory> {
-        val req = Request.Builder()
-            .url("https://api.met.no/weatherapi/metalerts/2.0/current.json" +
-                "?lang=en&lat=$lat&lon=$lon")
-            .header("User-Agent", UA)
-            .build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            val root = json.parseToJsonElement(resp.body!!.string()).jsonObject
+            val root = fetchJsonObject(http, json,
+                "https://api.met.no/weatherapi/metalerts/2.0/current.json" +
+                    "?lang=en&lat=$lat&lon=$lon") ?: return emptyList()
             return root["features"]?.jsonArray?.mapNotNull { f ->
                 val p = f.jsonObject["properties"]?.jsonObject ?: return@mapNotNull null
                 val event = p["eventAwarenessName"]?.jsonPrimitive?.contentOrNull
@@ -138,7 +126,6 @@ object WeatherAlerts {
                     areaDesc = p["area"]?.jsonPrimitive?.contentOrNull ?: "",
                 )
             }?.take(3) ?: emptyList()
-        }
     }
 
     // ---------------- GDACS (global disasters) ----------------
@@ -150,13 +137,8 @@ object WeatherAlerts {
     )
 
     private fun gdacs(http: OkHttpClient, lat: Double, lon: Double): List<Advisory> {
-        val req = Request.Builder()
-            .url("https://www.gdacs.org/xml/rss.xml")
-            .header("User-Agent", UA)
-            .build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            val body = resp.body!!.string()
+        val body = fetchText(http, "https://www.gdacs.org/xml/rss.xml")
+            ?: return emptyList()
             return Regex("<item>(.*?)</item>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(body).mapNotNull { m ->
                     val item = m.groupValues[1]
@@ -186,7 +168,6 @@ object WeatherAlerts {
                         expiresMillis = isoMillis(tag(item, "gdacs:todate")),
                     )
                 }.take(3).toList()
-        }
     }
 
     /** ISO-8601 → epoch millis, tolerant of offsets and missing fields. */

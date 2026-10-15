@@ -438,29 +438,32 @@ class TideRepository private constructor(private val appContext: Context) {
      *  marine) → MET Norway by default; "nws" tries the official US grid
      *  first with Open-Meteo filling its marine fields, then falls back. */
     suspend fun getWeatherReport(lat: Double, lon: Double): WeatherReport? =
-        withContext(Dispatchers.IO) {
-            weatherCache?.takeIf {
-                it.first.first == lat && it.first.second == lon &&
-                    System.currentTimeMillis() - it.second.fetchedAt < 30 * 60_000
-            }?.second ?: run {
-                val r = when (weatherSource) {
-                    "nws" -> Nws.fetch(http, json, lat, lon)?.let { nws ->
-                        Nws.withMarine(nws,
-                            OpenMeteo.fetch(http, json, lat, lon))
-                    } ?: OpenMeteo.fetch(http, json, lat, lon)
-                        ?: MetNo.fetch(http, json, lat, lon)
-                    else -> OpenMeteo.fetch(http, json, lat, lon)
-                        ?: MetNo.fetch(http, json, lat, lon)
-                }
-                // AQI backup — fill from WAQI when the user pasted a token
-                // and the primary air-quality feed came back empty
-                val filled = if (r != null && r.usAqi == null &&
-                    waqiKey.isNotBlank())
-                    Waqi.fetchAqi(http, json, lat, lon, waqiKey)
-                        ?.let { r.copy(usAqi = it) } ?: r
-                else r
-                filled?.also { weatherCache = (lat to lon) to it }
+        withContext(Dispatchers.IO) { weatherReport(lat, lon) }
+
+    /** The 30-min cached provider chain — shared by the Forecast card and
+     *  the tide-source embed so a refresh issues one weather fetch total. */
+    private fun weatherReport(lat: Double, lon: Double): WeatherReport? =
+        weatherCache?.takeIf {
+            it.first.first == lat && it.first.second == lon &&
+                System.currentTimeMillis() - it.second.fetchedAt < 30 * 60_000
+        }?.second ?: run {
+            val r = when (weatherSource) {
+                "nws" -> Nws.fetch(http, json, lat, lon)?.let { nws ->
+                    Nws.withMarine(nws,
+                        OpenMeteo.fetch(http, json, lat, lon))
+                } ?: OpenMeteo.fetch(http, json, lat, lon)
+                    ?: MetNo.fetch(http, json, lat, lon)
+                else -> OpenMeteo.fetch(http, json, lat, lon)
+                    ?: MetNo.fetch(http, json, lat, lon)
             }
+            // AQI backup — fill from WAQI when the user pasted a token
+            // and the primary air-quality feed came back empty
+            val filled = if (r != null && r.usAqi == null &&
+                waqiKey.isNotBlank())
+                Waqi.fetchAqi(http, json, lat, lon, waqiKey)
+                    ?.let { r.copy(usAqi = it) } ?: r
+            else r
+            filled?.also { weatherCache = (lat to lon) to it }
         }
 
     // ---------------- Earthquakes (USGS) ----------------
@@ -935,6 +938,13 @@ class TideRepository private constructor(private val appContext: Context) {
         return parsed
     }
 
+    /** Weather for a tide source's coordinates, run through the same
+     *  cached provider chain as the Forecast card — downstream can't tell
+     *  which source served the tides, and a refresh fetches once total. */
+    private fun liveWeather(coords: Pair<Double, Double>) =
+        weatherPeriodsFromReport(
+            weatherReport(coords.first, coords.second))
+
     /** NOAA CO-OPS hilo predictions at the nearest prediction station
      *  (≤200 km — beyond that the tidal regime can differ). */
     private fun fetchNoaa(loc: String, mem: TideData?): TideData? {
@@ -957,8 +967,7 @@ class TideRepository private constructor(private val appContext: Context) {
         return NoaaCoOps.toTideData(r, loc,
             nameFor(loc, mem),
             coords.first, coords.second,
-            weather = weatherPeriodsFromReport(
-                OpenMeteo.fetch(http, json, coords.first, coords.second)),
+            weather = liveWeather(coords),
         )
     }
 
@@ -973,8 +982,7 @@ class TideRepository private constructor(private val appContext: Context) {
             r, loc,
             nameFor(loc, mem),
             coords.first, coords.second,
-            weather = weatherPeriodsFromReport(
-                OpenMeteo.fetch(http, json, coords.first, coords.second)),
+            weather = liveWeather(coords),
         )
     }
 
@@ -992,8 +1000,7 @@ class TideRepository private constructor(private val appContext: Context) {
             nameFor(loc, mem),
             coords.first, coords.second,
             source = "Stormglass",
-            weather = weatherPeriodsFromReport(
-                OpenMeteo.fetch(http, json, coords.first, coords.second)),
+            weather = liveWeather(coords),
         )
     }
 
@@ -1013,8 +1020,7 @@ class TideRepository private constructor(private val appContext: Context) {
             nameFor(loc, mem),
             coords.first, coords.second,
             source = "UKHO ${station.name}",
-            weather = weatherPeriodsFromReport(
-                OpenMeteo.fetch(http, json, coords.first, coords.second)),
+            weather = liveWeather(coords),
         )
     }
 
@@ -1618,38 +1624,33 @@ class TideRepository private constructor(private val appContext: Context) {
      */
     suspend fun geocodePlace(query: String): TideLocation? =
         withContext(Dispatchers.IO) {
-            val req = Request.Builder()
-                .url("https://geocoding-api.open-meteo.com/v1/search" +
-                    "?name=" + java.net.URLEncoder.encode(query, "UTF-8") +
-                    "&count=1&language=en&format=json")
-                .header("User-Agent", UA).build()
+            val url = "https://geocoding-api.open-meteo.com/v1/search" +
+                "?name=" + java.net.URLEncoder.encode(query, "UTF-8") +
+                "&count=1&language=en&format=json"
             runCatching {
-                http.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use null
-                    val results = json.parseToJsonElement(resp.body!!.string())
-                        .jsonObject["results"]?.jsonArray ?: return@use null
-                    val r = results.firstOrNull()?.jsonObject ?: return@use null
-                    val name = r["name"]?.jsonPrimitive?.contentOrNull
-                        ?: return@use null
-                    val lat = r["latitude"]?.jsonPrimitive?.doubleOrNull
-                        ?: return@use null
-                    val lon = r["longitude"]?.jsonPrimitive?.doubleOrNull
-                        ?: return@use null
-                    val admin = r["admin1"]?.jsonPrimitive?.contentOrNull
-                    val country = r["country"]?.jsonPrimitive?.contentOrNull ?: ""
-                    val tz = r["timezone"]?.jsonPrimitive?.contentOrNull
-                    val display = listOfNotNull(name, admin,
-                        country.takeIf { it.isNotBlank() })
-                        .distinct().joinToString(", ")
-                    // coords in the slug keep distinct same-name places apart
-                    // and keep cache files unique
-                    val slug = "geo-" + display.lowercase()
-                        .replace(Regex("[^a-z0-9]+"), "-").trim('-') +
-                        "-${(lat * 100).toInt()}x${(lon * 100).toInt()}"
-                    TideLocation(slug, display, country,
-                        latitude = lat, longitude = lon,
-                        noTides = true, timeZoneId = tz)
-                }
+                val r = fetchJsonObject(http, json, url, ua = UA)
+                    ?.get("results")?.jsonArray
+                    ?.firstOrNull()?.jsonObject ?: return@runCatching null
+                val name = r["name"]?.jsonPrimitive?.contentOrNull
+                    ?: return@runCatching null
+                val lat = r["latitude"]?.jsonPrimitive?.doubleOrNull
+                    ?: return@runCatching null
+                val lon = r["longitude"]?.jsonPrimitive?.doubleOrNull
+                    ?: return@runCatching null
+                val admin = r["admin1"]?.jsonPrimitive?.contentOrNull
+                val country = r["country"]?.jsonPrimitive?.contentOrNull ?: ""
+                val tz = r["timezone"]?.jsonPrimitive?.contentOrNull
+                val display = listOfNotNull(name, admin,
+                    country.takeIf { it.isNotBlank() })
+                    .distinct().joinToString(", ")
+                // coords in the slug keep distinct same-name places apart
+                // and keep cache files unique
+                val slug = "geo-" + display.lowercase()
+                    .replace(Regex("[^a-z0-9]+"), "-").trim('-') +
+                    "-${(lat * 100).toInt()}x${(lon * 100).toInt()}"
+                TideLocation(slug, display, country,
+                    latitude = lat, longitude = lon,
+                    noTides = true, timeZoneId = tz)
             }.getOrNull() ?: Nominatim.geocode(http, json, query)
         }
 

@@ -209,10 +209,10 @@ object TideMath {
         val lows = events.filter { it.second.type == TideType.LOW }
         val highs = events.filter { it.second.type == TideType.HIGH }
         if (lows.size < 8 || highs.size < 8) return null
-        val loTh = lows.map { it.second.heightMeters }.sorted()
-            .let { it[((it.size - 1) * 0.1).toInt()] }
-        val hiTh = highs.map { it.second.heightMeters }.sorted()
-            .let { it[((it.size - 1) * 0.9).toInt()] }
+        val loTh = exceptionalLowThreshold(lows.map { it.second })
+            ?: return null
+        val hiTh = exceptionalHighThreshold(highs.map { it.second })
+            ?: return null
         val minus = lows.filter {
             it.second.epochMillis > now && it.second.heightMeters <= loTh
         }.sortedBy { it.second.epochMillis }

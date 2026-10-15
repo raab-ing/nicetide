@@ -8,10 +8,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -50,14 +47,8 @@ object Slackwater {
         val url = "$BASE/extremes?latitude=$lat&longitude=$lon" +
             "&start=${fmt.format(Instant.ofEpochMilli(startMillis))}" +
             "&end=${fmt.format(Instant.ofEpochMilli(endMillis))}&units=meters"
-        val req = Request.Builder().url(url)
-            .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-        http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val root = json.parseToJsonElement(
-                resp.body?.string() ?: return null).jsonObject
-            parseExtremes(root, lat, lon)
-        }
+        fetchJsonObject(http, json, url)
+            ?.let { parseExtremes(it, lat, lon) }
     }.getOrNull()
 
     /** Pure parser — separated for unit tests. */
@@ -99,50 +90,13 @@ object Slackwater {
         queryLat: Double, queryLon: Double,
         weather: List<WeatherPeriod> = emptyList(),
     ): TideData {
-        val offset = runCatching {
-            r.stationTzId?.let { ZoneId.of(it) }
-        }.getOrNull()?.rules?.getOffset(Instant.now())
-            ?: ZoneOffset.UTC
-        val offHours = offset.totalSeconds / 3600.0
-
-        // group extremes into local calendar days; synthesized sun times use
-        // the *queried* coordinates (the station pin can sit km away)
-        val byDay = r.events.groupBy {
-            Instant.ofEpochMilli(it.epochMillis).atOffset(offset).toLocalDate()
-        }
-        val days = byDay.entries.sortedBy { it.key }.map { (date, evs) ->
-            val sunrise = SolarMath.sunTime(date, queryLat, queryLon,
-                SolarMath.ZENITH_SUN, rising = true, offset)
-            val sunset = SolarMath.sunTime(date, queryLat, queryLon,
-                SolarMath.ZENITH_SUN, rising = false, offset)
-            val (moonrise, moonset) = SolarMath.moonTimes(date, queryLat, queryLon, offset)
-            val age = SolarMath.lunarAge(date)
-            DayTides(
-                date = date.toString(),
-                events = evs,
-                sunrise = sunrise?.atOffsetSeconds(date, offset),
-                sunset = sunset?.atOffsetSeconds(date, offset),
-                moonrise = moonrise,
-                moonset = moonset,
-                moonPhase = MoonPhase.fromAge(age),
-                moonIllumination = MoonPhase.illumFromAge(age),
-                moonAgeDays = age.toInt(),
-            )
-        }
-        return TideData(
-            locationSlug = slug,
-            locationName = locName,
-            utcOffsetHours = offHours,
-            fetchedAt = System.currentTimeMillis(),
-            days = days,
-            weather = weather,
-            latitude = queryLat,
-            longitude = queryLon,
-            source = "Slackwater",
-            tzId = r.stationTzId,
-        )
+        // zone from the station's own tzId when it's valid — grouping by the
+        // real ZoneId keeps DST-transition days on the right date
+        val zone = runCatching { r.stationTzId?.let { ZoneId.of(it) } }
+            .getOrNull() ?: ZoneOffset.UTC
+        return extremesToTideData(
+            r.events, zone, slug, locName, queryLat, queryLon,
+            source = "Slackwater", weather = weather,
+        ).copy(tzId = r.stationTzId)
     }
-
-    private fun LocalTime.atOffsetSeconds(date: LocalDate, offset: ZoneOffset): Long =
-        date.atTime(this).toEpochSecond(offset) * 1000
 }

@@ -42,11 +42,9 @@ import androidx.compose.ui.unit.dp
 import com.nicetide.tides.data.Advisory
 import com.nicetide.tides.data.Quake
 import com.nicetide.tides.ui.theme.TideRadius
-import com.nicetide.tides.ui.theme.TideSpace
 import com.nicetide.tides.ui.theme.TideTokens
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale

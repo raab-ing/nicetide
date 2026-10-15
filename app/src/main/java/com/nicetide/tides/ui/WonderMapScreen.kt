@@ -586,7 +586,7 @@ private fun StationCard(
                         st?.distanceKm?.let {
                             Format.distance(it, units, distUnit) + " away" },
                         obs?.epochMillis?.takeIf { it > 0 }?.let {
-                            relTime(it) })
+                            Format.relTime(it) })
                         .joinToString(" · ")
                     Text(meta, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1052,12 +1052,4 @@ private fun PwsHistory(
     }
 }
 
-/** "12m ago" age for an observation timestamp. */
-private fun relTime(t: Long): String {
-    val mins = (System.currentTimeMillis() - t) / 60_000
-    return when {
-        mins < 1 -> "just now"
-        mins < 60 -> "${mins}m ago"
-        else -> "${mins / 60}h ${mins % 60}m ago"
-    }
-}
+

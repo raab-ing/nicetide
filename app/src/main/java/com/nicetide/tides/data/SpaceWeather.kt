@@ -7,7 +7,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * NOAA Space Weather Prediction Center — the operational geomagnetic
@@ -68,13 +67,7 @@ object Swpc {
             "xray-flares-7-day.json"
 
     private fun get(http: OkHttpClient, json: Json, url: String): String? =
-        runCatching {
-            val req = Request.Builder().url(url)
-                .header("User-Agent", "NiceTide/1.0 (tide app)").build()
-            http.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) null else r.body?.string()
-            }
-        }.getOrNull()
+        fetchText(http, url)
 
     internal fun gScaleOf(kp: Double): String = when {
         kp >= 9 -> "G5 extreme"

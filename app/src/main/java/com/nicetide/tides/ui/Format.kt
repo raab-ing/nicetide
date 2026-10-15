@@ -7,6 +7,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** Shared formatting helpers (station-local time, unit conversion). */
@@ -116,6 +117,20 @@ object Format {
         return dirs[(((deg % 360) + 360) % 360 / 22.5).roundToInt() % 16]
     }
 
+    /** Round [raw] up to a 1/2/5×10ⁿ "nice" axis step — shared by the
+     *  Compose tide chart and the widget bitmap renderers. */
+    fun niceStep(raw: Double): Double {
+        if (raw <= 0) return 1.0
+        val mag = 10.0.pow(kotlin.math.floor(kotlin.math.log10(raw)))
+        val n = raw / mag
+        return when {
+            n < 1.5 -> 1.0 * mag
+            n < 3.5 -> 2.0 * mag
+            n < 7.5 -> 5.0 * mag
+            else -> 10.0 * mag
+        }
+    }
+
     fun time(millis: Long, offset: ZoneId, fmt: String): String {
         val t = Instant.ofEpochMilli(millis).atZone(offset)
         return t.format(if (fmt == "24") FMT_HM_24 else FMT_HM_12)
@@ -137,4 +152,15 @@ object Format {
 
     fun nowInZone(offset: ZoneId): ZonedDateTime =
         ZonedDateTime.now(offset)
+
+    /** "just now" / "12m ago" / "3h 5m ago" — staleness label for feeds.
+     *  NBSP before "ago" so the value+unit never wraps apart. */
+    fun relTime(t: Long): String {
+        val mins = (System.currentTimeMillis() - t) / 60_000
+        return when {
+            mins < 1 -> "just now"
+            mins < 60 -> "${mins}m ago"
+            else -> "${mins / 60}h ${mins % 60}m ago"
+        }
+    }
 }

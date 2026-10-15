@@ -6,7 +6,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.time.Instant
 
 /**
@@ -21,20 +20,12 @@ import java.time.Instant
 object MetNo {
 
     fun fetch(http: OkHttpClient, json: Json, lat: Double, lon: Double): WeatherReport? =
-        runCatching {
-            val req = Request.Builder()
-                .url("https://api.met.no/weatherapi/locationforecast/2.0/compact" +
-                    "?lat=%.4f&lon=%.4f".format(lat, lon))
-                .header("User-Agent", "NiceTide/1.0 tide app (contact: github.com)")
-                .header("Accept", "application/json")
-                .build()
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return null
-                val root = json.parseToJsonElement(
-                    resp.body?.string() ?: return null).jsonObject
-                parseReport(root)
-            }
-        }.getOrNull()
+        fetchJsonObject(http, json,
+            "https://api.met.no/weatherapi/locationforecast/2.0/compact" +
+                "?lat=%.4f&lon=%.4f".format(lat, lon),
+            ua = "NiceTide/1.0 tide app (contact: github.com)",
+            "Accept" to "application/json")
+            ?.let { runCatching { parseReport(it) }.getOrNull() }
 
     internal data class Sample(
         val t: Long,
