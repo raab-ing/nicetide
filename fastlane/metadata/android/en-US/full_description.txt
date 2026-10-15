@@ -1,0 +1,39 @@
+NiceTide is coastal intelligence for your home screen — tide predictions, marine weather, astronomy, earthquakes, tropical storms, rocket launches, and space weather for any coastal location, with a 23-template widget ecosystem.
+
+<b>Features</b>
+
+• Today — current tide height (predicted, plus measured level + surge delta at NOAA stations), next event with countdown, rising/falling state, celestial strip (sunrise, sunset, moon phase + illumination, range), air/sea temperature, wind, waves, swell, Go Score activity ratings for 22 beach and water activities, and a king/minus-tide finder. Places with no tide coverage get a dedicated astro-first layout.
+
+• Charts — interactive tide curve with drag/pinch/tap-cursor scrubbing, labeled extrema, night shading, sun/moon markers, configurable data lanes, a measured-gauge overlay plotting observed water level against the prediction (US CO-OPS stations), daylight bands with civil-twilight and golden-hour edges, plus a full-year range chart.
+
+• Forecast — weather + marine forecast modules on an arrangeable board: hourly strips, marine outlook, rain, advisories, earthquakes, tropical systems, forecast map, and weather-station history.
+
+• Solunar — sun/moon arcs, moon-week strip, space weather (Kp), upcoming launches, sky events.
+
+• Tables — chronological high/low events per day with heights, king/minus-tide cards, range index, and a flow &amp; slack card.
+
+• Wonder — station atlas map of every NOAA prediction station, a "nearest to you" strip, weather map, and explore surfaces.
+
+• Locations — debounced search, browse tree, GPS fix with manual map-pin fallback, recents and favorites with "offline ready" badges.
+
+• Widgets — 23 provider entries across two families with per-instance config (location, theme, colors, opacity, units, time zone, font scale, fields, range), live previews on Android 15+, per-template deep links, stale badges, and honest empty states.
+
+• Alerts — rule engine (tide above/below, swell, wind, solunar major, advisories) with a daylight-hours-only gate, plus a Live Update tide tracker notification.
+
+• Share cards — rendered condition cards shareable as images.
+
+• Settings — independent units for every measurement, time format, station-vs-device time zone, theme presets plus custom color roles, tide/weather source preferences, optional API keys, reduced-motion control.
+
+• Offline by design — per-location cache plus a harmonic model that re-synthesizes fresh extrema from the last good series when every provider is unreachable (labeled "Estimated"). If the selected place was never cached, the app fails over to the nearest cached station — clearly labeled with the distance.
+
+<b>Data honesty</b>
+
+Every data point has a primary plus at least one backup source, all fetched directly from the device — no app server in the path. Observed vs predicted vs estimated values are labeled distinctly; missing data renders "—", never a fabricated value. Predicted tides only — not for navigation.
+
+<b>Privacy</b>
+
+No accounts, no ads, no analytics, no tracking. Requests go straight from your device to the public data providers (NOAA, Open-Meteo, MET Norway, USGS, and friends).
+
+<b>Open source</b>
+
+MIT licensed. Source: https://github.com/USER/nicetide

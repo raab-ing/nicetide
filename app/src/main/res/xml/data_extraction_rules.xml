@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup policy: everything the app stores is user prefs (theme, units,
+     favorites, user-entered API keys) plus regenerable disk caches.
+     Prefs are small and worth restoring to a new device; tide_cache/ and
+     tiles/ regenerate themselves and are excluded so a restore doesn't
+     carry stale station data forward. (cacheDir is never backed up, so
+     no cache-domain rules are needed — "cache" is not a valid domain.) -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="tide_cache" />
+        <exclude domain="file" path="tiles" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="tide_cache" />
+        <exclude domain="file" path="tiles" />
+    </device-transfer>
+</data-extraction-rules>

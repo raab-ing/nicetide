@@ -68,6 +68,21 @@ data class TideEvent(
     val heightMeters: Double,
 )
 
+/** What the water is doing at a NOAA current-prediction station. */
+enum class CurrentType { SLACK, FLOOD, EBB }
+
+/** One predicted current event — a slack (still water) or a max-flood /
+ *  max-ebb with its speed. Velocity_Major is knots; negative on ebb. */
+data class CurrentEvent(
+    val type: CurrentType,
+    val epochMillis: Long,
+    /** Max current speed in knots — always 0 for slack. */
+    val speedKn: Double,
+    /** Direction the current runs toward, degrees true — flood dir on a
+     *  flood event, ebb dir on ebb, null on slack. */
+    val dirDeg: Int?,
+)
+
 @Serializable
 data class DayTides(
     /** Local date at the station, ISO yyyy-MM-dd. */

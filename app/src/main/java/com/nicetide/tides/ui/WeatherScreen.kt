@@ -910,6 +910,12 @@ private fun WeatherMap(
         }
     }
 
+    // track split into forecast/outlook legs once per storm change — the
+    // draw block re-projects every pan frame but the partition never moves
+    val trackFc = remember(stormTrack) { stormTrack.filter { !it.outlook } }
+    val trackOc = remember(stormTrack) { stormTrack.filter { it.outlook } }
+    val legPath = remember { Path() }
+
     Box(modifier) {
                 Canvas(
                     Modifier
@@ -1154,16 +1160,16 @@ private fun WeatherMap(
                                     - cx) * ts).toFloat(),
                                 h / 2f + ((MapTiles.latToY(py, zInt)
                                     - cy) * ts).toFloat())
-                        val fc = stormTrack.filter { !it.outlook }
-                        val oc = stormTrack.filter { it.outlook }
                         val sc = if (focus.isMajor) Color(TideTokens.NOW)
                             else Color(TideTokens.SUN)
                         fun drawLeg(pts: List<Offset>, dashed: Boolean) {
                             if (pts.size < 2) return
-                            val p = Path()
-                            p.moveTo(pts[0].x, pts[0].y)
-                            for (i in 1 until pts.size) p.lineTo(pts[i].x, pts[i].y)
-                            drawPath(p, sc.copy(alpha = if (dashed) 0.45f else 0.85f),
+                            legPath.rewind()
+                            legPath.moveTo(pts[0].x, pts[0].y)
+                            for (i in 1 until pts.size)
+                                legPath.lineTo(pts[i].x, pts[i].y)
+                            drawPath(legPath,
+                                sc.copy(alpha = if (dashed) 0.45f else 0.85f),
                                 style = Stroke(
                                     width = with(density) { 2.dp.toPx() },
                                     pathEffect = if (dashed)
@@ -1173,13 +1179,17 @@ private fun WeatherMap(
                         }
                         // current position anchors the chain
                         val start = proj(focus.lon, focus.lat)
-                        drawLeg(listOf(start) + fc.map { proj(it.lon, it.lat) },
+                        drawLeg(listOf(start) +
+                            trackFc.map { proj(it.lon, it.lat) },
                             dashed = false)
-                        if (fc.isNotEmpty() && oc.isNotEmpty())
-                            drawLeg(listOf(proj(fc.last().lon, fc.last().lat)) +
-                                oc.map { proj(it.lon, it.lat) }, dashed = true)
-                        else if (oc.isNotEmpty())
-                            drawLeg(listOf(start) + oc.map { proj(it.lon, it.lat) },
+                        if (trackFc.isNotEmpty() && trackOc.isNotEmpty())
+                            drawLeg(listOf(
+                                proj(trackFc.last().lon, trackFc.last().lat)) +
+                                trackOc.map { proj(it.lon, it.lat) },
+                                dashed = true)
+                        else if (trackOc.isNotEmpty())
+                            drawLeg(listOf(start) +
+                                trackOc.map { proj(it.lon, it.lat) },
                                 dashed = true)
                         arrowPaint.textSize = with(density) { 11.sp.toPx() }
                         for (p in stormTrack) {
