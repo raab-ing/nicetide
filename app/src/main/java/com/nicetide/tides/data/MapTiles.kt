@@ -58,10 +58,33 @@ object MapTiles {
                 val bytes = resp.body?.bytes() ?: return null
                 f.parentFile?.mkdirs()
                 f.writeBytes(bytes)
+                f.parentFile?.let { pruneTiles(it) }
                 return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
             }
         } catch (_: Exception) {
             return null
+        }
+    }
+
+    // ~48 MB of tiles is plenty of map coverage; radar buckets rotate
+    // every 10 min and would otherwise accumulate forever. Scanned at
+    // most once per 10 min on tile *writes* — cache hits stay free.
+    private const val TILE_CACHE_CAP = 48L * 1024 * 1024
+    @Volatile private var lastTilePrune = 0L
+
+    private fun pruneTiles(dir: File) {
+        val now = System.currentTimeMillis()
+        if (now - lastTilePrune < 10 * 60_000) return
+        lastTilePrune = now
+        runCatching {
+            val files = dir.listFiles()?.sortedBy { it.lastModified() }
+                ?: return
+            var total = files.sumOf { it.length() }
+            for (f in files) {
+                if (total <= TILE_CACHE_CAP) break
+                total -= f.length()
+                runCatching { f.delete() }
+            }
         }
     }
 

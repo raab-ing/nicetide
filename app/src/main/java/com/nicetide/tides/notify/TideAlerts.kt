@@ -171,12 +171,14 @@ object TideAlerts {
                     }
                 }
                 "solunar_major" -> {
-                    val day = data.days.firstOrNull { it.events.isNotEmpty() || it.moonrise != null }
-                        ?: data.days.firstOrNull()
-                    day?.let { d ->
+                    // scan every day — sources that lead with a lookback
+                    // row put yesterday first, and its windows can never
+                    // fire; the range test picks the right day itself
+                    data.days.firstNotNullOfOrNull { d ->
                         solunarMajorStarts(d).firstOrNull { s ->
                             s in (now - GRACE_MS)..(now + 30 * 60_000L)
-                        }?.let { s ->
+                        }
+                    }?.let { s ->
                             Triple(
                                 "major:$s",
                                 "Solunar major window",
@@ -184,7 +186,6 @@ object TideAlerts {
                                     Format.time(s, offset, repo.timeFormat),
                             )
                         }
-                    }
                 }
                 "advisory" -> data.advisories.firstOrNull()?.let { a ->
                     Triple(
