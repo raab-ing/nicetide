@@ -194,9 +194,10 @@ fun TablesScreen(
             // identical pill styling made "Nov" read as a range option
             if (rangeMode == "all" && months.size > 1) {
                 Box(
-                    Modifier.width(1.dp).height(18.dp)
+                    Modifier.padding(horizontal = 2.dp)
+                        .width(1.dp).height(22.dp)
                         .background(MaterialTheme.colorScheme.onSurface
-                            .copy(alpha = 0.18f)))
+                            .copy(alpha = 0.32f)))
             }
             if (rangeMode == "all") months.drop(1).forEach { (monthValue, name) ->
                 Surface(
