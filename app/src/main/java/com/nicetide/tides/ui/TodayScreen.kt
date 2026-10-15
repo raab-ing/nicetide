@@ -66,9 +66,11 @@ import java.time.ZoneId
 import kotlinx.coroutines.launch
 
 /**
- * "Today" — the reference hero screen: conditions pill, giant height with
- * direction badge, countdown, a 2x2 celestial grid, compact extrema rows —
- * all floating on the gradient — then a full-bleed tide curve at the bottom.
+ * "Today" — the ocean window. A centered masthead names the place and carries
+ * local time, conditions and provenance; the live hero (giant height with an
+ * inline direction glyph, next-event line) floats above a full-bleed tide
+ * curve; an instrument ribbon of sun/moon/range facts rides the waterline,
+ * expanding into the day's details on demand.
  */
 @Composable
 fun TodayScreen(
@@ -85,8 +87,14 @@ fun TodayScreen(
     chartMarkers: Boolean = true,
     chartNowline: Boolean = true,
     chartNight: Boolean = true,
-    /** conditions pill → Weather tab. */
+    /** user-facing place name for the masthead title. */
+    placeName: String = "",
+    /** true while stale/offline data is being served — colors provenance. */
+    stale: Boolean = false,
+    /** conditions line → Weather tab. */
     onWeather: (() -> Unit)? = null,
+    /** masthead title → Places. */
+    onOpenLocations: (() -> Unit)? = null,
     /** night-band toggle living on the hero curve. */
     onNightToggle: (() -> Unit)? = null,
     /** merged forecast for the outlook line (Open-Meteo chain). */
@@ -140,14 +148,23 @@ fun TodayScreen(
         modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // conditions pill — first upcoming weather period
-        val period = remember(data, now) {
-            data.weather.firstOrNull { it.startMillis + it.durationSeconds * 1000 > now }
-        }
-        period?.let {
-            ConditionsPill(it, units, data.airTempC, data.waterTempC,
-                windUnit, tempUnit, onWeather)
-        }
+        // the masthead names this ocean — the place is the title of the
+        // window and its own selector, with local time, live conditions
+        // and provenance breathing underneath
+        OceanMasthead(
+            placeName = placeName.ifBlank {
+                data.locationName.substringBefore(",") },
+            data = data,
+            stale = stale,
+            offset = offset,
+            timeFormat = timeFormat,
+            now = now,
+            units = units,
+            windUnit = windUnit,
+            tempUnit = tempUnit,
+            onOpenLocations = onOpenLocations,
+            onWeather = onWeather,
+        )
 
         // advisory chip — opens an in-app detail sheet rendering the issuing
         // agency's bulletin; several advisories expand into a chooser first
@@ -359,10 +376,12 @@ private fun DayPage(
             val height = TideMath.heightAt(data.allEvents, now)
             val next = TideMath.nextEvent(data.allEvents, now)
             val rising = TideMath.isRising(data.allEvents, now)
+            // the instrument cluster — number, unit and direction read as
+            // one baseline; the accent glyph carries the state, no badge
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // the hero still grows under text scaling, but at a damped
                 // rate — a 2x fontScale won't push "12.34 ft" off the screen,
-                // and narrow panes shrink it so the badge stays on-screen
+                // and narrow panes shrink it so the glyph stays on-screen
                 val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val heroSp = (104f / (1f + 0.55f * (fs - 1f).coerceAtLeast(0f)))
                     .let { if (compact) minOf(it, paneH.value * 0.46f) else it }
@@ -405,42 +424,42 @@ private fun DayPage(
                     modifier = Modifier.padding(start = 2.dp,
                         top = if (compact) 10.dp else 34.dp),
                 )
-                Spacer(Modifier.width(12.dp))
-                // tonal, not solid — the direction reads without a heavy
-                // filled square competing with the hero number
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                    border = glassBorder(),
-                ) {
-                    Icon(
-                        if (rising) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward,
-                        contentDescription = if (rising) "Tide is rising"
-                            else "Tide is falling",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(7.dp).size(22.dp),
-                    )
-                }
+                Icon(
+                    if (rising) Icons.Outlined.ArrowUpward
+                        else Icons.Outlined.ArrowDownward,
+                    contentDescription = if (rising) "Tide is rising"
+                        else "Tide is falling",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 10.dp,
+                        top = if (compact) 8.dp else 26.dp)
+                        .size(if (compact) 22.dp else 30.dp),
+                )
             }
-            if (!compact) Text(
-                if (rising) "Rising Tide" else "Falling Tide",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 34.sp, lineHeight = 38.sp),
-                fontWeight = FontWeight.SemiBold,
-            )
+            // state + when — "Rising · high tide in 2 hr 14 min"
             next?.let {
                 Text(
-                    "${if (it.type == TideType.HIGH) "High" else "Low"} in " +
+                    (if (rising) "Rising" else "Falling") + "  ·  " +
+                        (if (it.type == TideType.HIGH) "High" else "Low") +
+                        " tide in " +
                         TideMath.formatCountdown(TideMath.countdownTo(it, now))
-                            .replace("h ", " hr, ").replace("m", " min") +
-                        "  ·  " + Format.heightWithUnit(it.heightMeters, units),
+                            .replace("h ", " hr, ").replace("m", " min"),
                     style = if (compact)
                         MaterialTheme.typography.titleSmall.copy(
                             fontFeatureSettings = "tnum")
-                    else MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 22.sp, lineHeight = 26.sp,
+                    else MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 19.sp, lineHeight = 23.sp,
                         fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                )
+                // the mark it's headed for — height at the event's clock time
+                Text(
+                    Format.heightWithUnit(it.heightMeters, units) + " at " +
+                        Format.time(it.epochMillis, offset, timeFormat)
+                            .lowercase(java.util.Locale.US),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                 )
             }
             // NOAA gauge reading — a measured level beside the prediction.
@@ -513,26 +532,33 @@ private fun DayPage(
                         top = if (compact) 10.dp else 34.dp),
                 )
             }
-            if (!compact) Text(
-                "Tidal range",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 34.sp, lineHeight = 38.sp),
-                fontWeight = FontWeight.SemiBold,
-            )
             Text(
-                listOfNotNull(
-                    day?.events?.size?.let { "$it tides" },
-                    day?.moonAgeDays?.let {
-                        com.nicetide.tides.data.MoonPhase.tideStage(it)
-                    },
-                ).joinToString("  ·  "),
+                "Tidal range" + (day?.events?.size?.let { "  ·  $it tides" } ?: ""),
                 style = if (compact)
-                    MaterialTheme.typography.titleSmall
-                else MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 22.sp, lineHeight = 26.sp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                    MaterialTheme.typography.titleSmall.copy(
+                        fontFeatureSettings = "tnum")
+                else MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 19.sp, lineHeight = 23.sp,
+                    fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+            )
+            val lunarLine = listOfNotNull(
+                day?.moonAgeDays?.let {
+                    com.nicetide.tides.data.MoonPhase.tideStage(it)
+                        ?.let { s -> "$s tide" } },
+                day?.moonPhase?.displayName,
+            ).joinToString("  ·  ")
+            if (lunarLine.isNotEmpty()) Text(
+                lunarLine,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
             )
         }
+        // a wide short pane is an instrument panel, not a wall of gradient —
+        // the day's remaining events stack under the headline so the split
+        // layout earns its width
+        if (compact) CompactDayEvents(day, now, isToday, offset, timeFormat, units)
     }
 
     // the water itself — fills whatever space the headline leaves
@@ -842,28 +868,80 @@ private fun GlanceRow(
     }
 }
 
-/** One centered glance cell — glyph, value, small-caps label stacked. */
+/** One centered instrument cell — glyph over value over a quiet label. */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.GlanceCell(
     glyph: @Composable () -> Unit,
     value: String,
     label: String,
 ) {
-    val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+    val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
     val bright = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
     Column(
         Modifier.weight(1f).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         glyph()
+        Spacer(Modifier.height(3.dp))
         Text(value,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontSize = 19.sp, fontFeatureSettings = "tnum"),
             color = bright, maxLines = 1, fontWeight = FontWeight.SemiBold)
-        Text(label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
+        Text(label,
+            style = MaterialTheme.typography.labelMedium,
             color = dim, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+/** Compact-pane event stack — today's remaining tides (the next one already
+ *  headlines the hero, so it drops out) or another day's full set. */
+@Composable
+private fun CompactDayEvents(
+    day: com.nicetide.tides.data.DayTides?,
+    now: Long,
+    isToday: Boolean,
+    offset: ZoneId,
+    timeFormat: String,
+    units: String,
+) {
+    val events = day?.events.orEmpty().let { evs ->
+        if (isToday) evs.filter { it.epochMillis > now }.drop(1).take(3)
+        else evs.take(4)
+    }
+    if (events.isEmpty()) return
+    val dim = MaterialTheme.colorScheme.onSurface
+    Spacer(Modifier.height(14.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        for (e in events) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (e.type == TideType.HIGH) Icons.Outlined.ArrowUpward
+                    else Icons.Outlined.ArrowDownward,
+                    contentDescription = if (e.type == TideType.HIGH)
+                        "High" else "Low",
+                    tint = if (e.type == TideType.HIGH)
+                        MaterialTheme.colorScheme.primary
+                    else dim.copy(alpha = 0.45f),
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    Format.time(e.epochMillis, offset, timeFormat)
+                        .lowercase(java.util.Locale.US),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFeatureSettings = "tnum"),
+                    color = dim.copy(alpha = 0.8f),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    Format.heightWithUnit(e.heightMeters, units),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFeatureSettings = "tnum"),
+                    color = dim.copy(alpha = 0.6f),
+                )
+            }
+        }
     }
 }
 
@@ -907,11 +985,17 @@ private fun DayDetails(
                     ).joinToString("  ·  "),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
             Spacer(Modifier.height(12.dp))
             val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 for (e in day.events) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -977,66 +1061,158 @@ private fun CelestialCell(
     }
 }
 
-/** Compact glass capsule showing the current weather period — tapping it
- *  deep-links to the Weather tab. */
+/** The ocean's name — elegant display type over a meta line (region ·
+ *  station-local time · freshness/source) and a live-conditions line.
+ *  The title IS the location selector on this screen; the conditions
+ *  line deep-links to the Weather tab. */
 @Composable
-private fun ConditionsPill(
-    p: com.nicetide.tides.data.WeatherPeriod, units: String,
-    airTempC: Double?, waterTempC: Double?,
-    windUnit: String = "auto", tempUnit: String = "auto",
-    onClick: (() -> Unit)? = null,
+private fun OceanMasthead(
+    placeName: String,
+    data: TideData,
+    stale: Boolean,
+    offset: ZoneId,
+    timeFormat: String,
+    now: Long,
+    units: String,
+    windUnit: String,
+    tempUnit: String,
+    onOpenLocations: (() -> Unit)?,
+    onWeather: (() -> Unit)?,
 ) {
-    GlassCard(corner = TideRadius.Pill) {
+    val dim = MaterialTheme.colorScheme.onSurface
+    val haptics = LocalHapticFeedback.current
+    val (nameSrc, nameScale) = rememberPressScale()
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Row(
-            Modifier
-                .let { m ->
-                    if (onClick != null) m.clickable(
-                        role = androidx.compose.ui.semantics.Role.Button,
-                        onClick = onClick) else m
-                }
-                .semantics {
-                    if (onClick != null)
-                        contentDescription = "Weather conditions — opens the weather page"
-                }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = nameScale.value; scaleY = nameScale.value }
+                .clip(RoundedCornerShape(10.dp))
+                .let { m ->
+                    if (onOpenLocations != null)
+                        m.clickable(nameSrc,
+                            androidx.compose.foundation.LocalIndication.current,
+                            onClick = {
+                                haptics.performHapticFeedback(
+                                    HapticFeedbackType.LongPress)
+                                onOpenLocations()
+                            }) else m }
+                .semantics {
+                    contentDescription = "$placeName — choose location" }
+                .padding(start = 12.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
         ) {
-            val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-            // NBSP inside each segment keeps "Swell 2 ft" (or the wind's
-            // speed + compass pair) together when the pill wraps under
-            // large font scales — the pill grows a line instead of
-            // clipping a half-token at the edge
-            val nbsp = ' '
-            val segments = buildList {
-                if (p.summary.isNotBlank()) add(weatherLabel(p.summary))
-                // wind reads "9 mph NNW" — letters name the from-direction,
-                // matching the Forecast wind tile; a bare rotated arrow
-                // was ambiguous (from? to? trend?)
-                p.windSpeedKmh?.let { w ->
-                    add(Format.windSpeed(w, units, windUnit) +
-                        (p.windAngleDeg?.let {
-                            "$nbsp${Format.compass16(it)}" } ?: ""))
-                }
-                // NOAA observations — only present for US stations
-                airTempC?.let {
-                    add("Air$nbsp${Format.temp(it, units, tempUnit)}") }
-                waterTempC?.let {
-                    add("Sea$nbsp${Format.temp(it, units, tempUnit)}") }
-                if ((p.swellHeightM ?: 0.0) > 0) {
-                    val h = if (units == "ft")
-                        "${((p.swellHeightM ?: 0.0) * 3.28084).roundToInt()} ft"
-                    else "%.1f m".format(p.swellHeightM ?: 0.0)
-                    val per = if (p.swellPeriodS > 0)
-                        "$nbsp·$nbsp${p.swellPeriodS.roundToInt()}$nbsp s" else ""
-                    add("Swell$nbsp$h$per")
-                }
-            }
             Text(
-                segments.joinToString("  ·  "),
-                style = MaterialTheme.typography.labelLarge, color = dim,
+                placeName,
+                style = MaterialTheme.typography.displaySmall.copy(
+                    letterSpacing = (-0.5).sp),
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (onOpenLocations != null) Icon(
+                Icons.Outlined.ExpandMore,
+                contentDescription = null,
+                tint = dim.copy(alpha = 0.4f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        // meta — region · station-local time · freshness and source
+        val meta = listOfNotNull(
+            data.locationName.substringAfter(",", "").trim()
+                .takeIf { it.isNotEmpty() },
+            Format.time(now, offset, timeFormat)
+                .lowercase(java.util.Locale.US),
+            Format.provenance(data, stale, placeName).takeIf { it.isNotEmpty() },
+        ).joinToString("  ·  ")
+        if (meta.isNotEmpty()) Text(
+            meta,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontFeatureSettings = "tnum"),
+            color = dim.copy(alpha = 0.55f),
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        // live conditions — summary · wind · air/sea · swell; tap → Weather
+        val period = remember(data, now) {
+            data.weather.firstOrNull {
+                it.startMillis + it.durationSeconds * 1000 > now }
+        }
+        val line = conditionsLine(period, units, data.airTempC,
+            data.waterTempC, windUnit, tempUnit)
+        if (line.isNotEmpty()) {
+            val (condSrc, condScale) = rememberPressScale()
+            Text(
+                line,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFeatureSettings = "tnum"),
+                color = dim.copy(alpha = 0.8f),
                 maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .graphicsLayer {
+                        scaleX = condScale.value; scaleY = condScale.value }
+                    .clip(RoundedCornerShape(8.dp))
+                    .let { m ->
+                        if (onWeather != null)
+                            m.clickable(condSrc,
+                                androidx.compose.foundation.LocalIndication.current,
+                                onClick = {
+                                    haptics.performHapticFeedback(
+                                        HapticFeedbackType.LongPress)
+                                    onWeather()
+                                })
+                                .semantics {
+                                    contentDescription = "Weather conditions —" +
+                                        " opens the weather page" }
+                        else m }
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
             )
         }
     }
+}
+
+/** One honest sentence about the air over the water — "Clear · 9 mph NNW ·
+ *  Air 81° · Sea 82° · Swell 2 ft · 9 s". Every segment is real provider
+ *  data; missing values simply drop out. */
+private fun conditionsLine(
+    p: com.nicetide.tides.data.WeatherPeriod?,
+    units: String,
+    airTempC: Double?,
+    waterTempC: Double?,
+    windUnit: String,
+    tempUnit: String,
+): String {
+    if (p == null) return ""
+    val nbsp = ' '
+    // NBSP inside each segment keeps "Swell 2 ft" (or the wind's speed +
+    // compass pair) together when the line wraps under large font scales —
+    // it grows a line instead of clipping a half-token at the edge
+    return buildList {
+        if (p.summary.isNotBlank()) add(weatherLabel(p.summary))
+        // wind reads "9 mph NNW" — letters name the from-direction,
+        // matching the Forecast wind tile; a bare rotated arrow
+        // was ambiguous (from? to? trend?)
+        p.windSpeedKmh?.let { w ->
+            add(Format.windSpeed(w, units, windUnit) +
+                (p.windAngleDeg?.let {
+                    "$nbsp${Format.compass16(it)}" } ?: ""))
+        }
+        // NOAA observations — only present for US stations
+        airTempC?.let { add("Air$nbsp${Format.temp(it, units, tempUnit)}") }
+        waterTempC?.let { add("Sea$nbsp${Format.temp(it, units, tempUnit)}") }
+        if ((p.swellHeightM ?: 0.0) > 0) {
+            val h = if (units == "ft")
+                "${((p.swellHeightM ?: 0.0) * 3.28084).roundToInt()} ft"
+            else "%.1f m".format(p.swellHeightM ?: 0.0)
+            val per = if (p.swellPeriodS > 0)
+                "$nbsp·$nbsp${p.swellPeriodS.roundToInt()}$nbsp s" else ""
+            add("Swell$nbsp$h$per")
+        }
+    }.joinToString("  ·  ")
 }

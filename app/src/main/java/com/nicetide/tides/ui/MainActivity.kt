@@ -316,6 +316,8 @@ fun NiceTideApp(
                                     chartMarkers = state.chartMarkers,
                                     chartNowline = state.chartNowline,
                                     chartNight = state.chartNight,
+                                    placeName = state.location.name,
+                                    stale = state.error != null,
                                     onNightToggle = {
                                         vm.setChartNight(!state.chartNight) },
                                     onWeather = {
@@ -323,6 +325,10 @@ fun NiceTideApp(
                                             popUpTo(nav.graph.findStartDestination().id)
                                             launchSingleTop = true
                                         }
+                                    },
+                                    onOpenLocations = {
+                                        nav.navigate("locations") {
+                                            launchSingleTop = true }
                                     },
                                     loadWeather = vm::loadWeather)
                             }
@@ -683,7 +689,11 @@ private fun AppHeader(
                 spinning = state.refreshing)
             Spacer(Modifier.width(10.dp))
             val stale = state.data != null && state.error != null
-            LocationPill(
+            // on the ocean window the masthead owns the place — the compact
+            // pill would just repeat the title beside it
+            if (route == "today") {
+                Spacer(Modifier.weight(1f))
+            } else LocationPill(
                 title = state.location.name,
                 subtitle = state.data?.let { d ->
                     val region = d.locationName.substringAfter(",", "").trim()
@@ -694,27 +704,8 @@ private fun AppHeader(
                             Format.displayOffset(d, state.timeZone),
                             state.timeFormat),
                         region.takeIf { it.isNotEmpty() },
-                        (if (stale) "Offline · updated " else "Updated ") + Format.relTime(d.fetchedAt),
-                        // provenance — only worth showing when a fallback served
-                        // the data, or when heights are model-synthesized
-                        when {
-                            d.estimated -> "Estimated tides"
-                            // drop the station tail when it just repeats the
-                            // pill's title — "via NOAA" not "via NOAA Puerto…"
-                            d.source != "tide-forecast.com" -> {
-                                fun stripDiacritics(s: String) =
-                                    java.text.Normalizer.normalize(s,
-                                        java.text.Normalizer.Form.NFD)
-                                        .replace("\\p{M}".toRegex(), "")
-                                val src = if (stripDiacritics(d.source)
-                                        .contains(
-                                            stripDiacritics(state.location.name),
-                                            ignoreCase = true))
-                                    d.source.substringBefore(" ") else d.source
-                                "via $src"
-                            }
-                            else -> null
-                        },
+                        Format.provenance(d, stale, state.location.name)
+                            .takeIf { it.isNotEmpty() },
                     ).joinToString(" · ")
                 } ?: "Loading…",
                 onClick = onOpenLocations,

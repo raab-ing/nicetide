@@ -301,14 +301,29 @@ fun MiniCurve(
                 if (bw <= 0f) continue
                 val feather = minOf(24.dp.toPx(), bw / 3f)
                 val f = feather / bw
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0f to Color.Transparent, f to shade,
-                        (1f - f) to shade, 1f to Color.Transparent,
-                        startX = bx0, endX = bx1,
-                    ),
-                    topLeft = Offset(bx0, 0f),
-                    size = androidx.compose.ui.geometry.Size(bw, h))
+                // dusk is soft in every direction — the horizontal feather
+                // eases the time edges while a slice stack melts the band's
+                // top and bottom into the ocean gradient (a hard rectangle
+                // reads as a rendering bug, not night). Enough slices that
+                // each alpha step is imperceptible; exact seams, no overlap
+                // — overlaps would double-darken into visible hairlines
+                val slices = 48
+                val sliceH = h / slices
+                for (i in 0 until slices) {
+                    val mid = (i + 0.5f) / slices
+                    val t = (minOf(mid, 1f - mid) / 0.24f).coerceIn(0f, 1f)
+                    val vFade = t * t * (3f - 2f * t)
+                    if (vFade <= 0f) continue
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            0f to Color.Transparent, f to shade,
+                            (1f - f) to shade, 1f to Color.Transparent,
+                            startX = bx0, endX = bx1,
+                        ),
+                        topLeft = Offset(bx0, i * sliceH),
+                        size = androidx.compose.ui.geometry.Size(bw, sliceH),
+                        alpha = vFade)
+                }
             }
         }
 
