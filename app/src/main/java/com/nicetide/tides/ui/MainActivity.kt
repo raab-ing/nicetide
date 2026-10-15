@@ -682,11 +682,12 @@ private fun AppHeader(
                 subtitle = state.data?.let { d ->
                     val region = d.locationName.substringAfter(",", "").trim()
                     listOfNotNull(
-                        region.takeIf { it.isNotEmpty() },
-                        // station-local time — the "when" half of "where am I"
+                        // station-local time first — when the pill truncates
+                        // it must eat the tail, not the middle of the clock
                         Format.time(System.currentTimeMillis(),
                             Format.displayOffset(d, state.timeZone),
                             state.timeFormat),
+                        region.takeIf { it.isNotEmpty() },
                         (if (stale) "Offline · updated " else "Updated ") + relTime(d.fetchedAt),
                         // provenance — only worth showing when a fallback served
                         // the data, or when heights are model-synthesized
