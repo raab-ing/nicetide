@@ -70,7 +70,7 @@ import kotlin.math.sin
  */
 /** Arrangeable Solunar modules — ids match the LazyColumn items. */
 private val SOLUNAR_CARDS = listOf(
-    "sun", "moon", "strip", "swx", "launches", "events")
+    "sun", "moon", "strip", "events", "launches", "swx")
 
 private val SOLUNAR_TITLES = mapOf(
     "sun" to "Sun arc", "moon" to "Moon arc",

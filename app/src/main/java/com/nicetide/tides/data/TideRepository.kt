@@ -732,15 +732,31 @@ class TideRepository private constructor(private val appContext: Context) {
                 // scrape pages may lack fields the model has ("n/a" swell,
                 // or a transiently-failed atmosphere block that fabricated
                 // wind) — backfill gaps from the report (cached, usually
-                // free) rather than leaving lanes empty while data exists
-                if (data.latitude != null && data.longitude != null &&
-                    data.weather.any {
-                        it.swellHeightM == null || it.windSpeedKmh == null }) {
-                    val rep = runCatching {
-                        getWeatherReport(data.latitude!!, data.longitude!!)
-                    }.getOrNull()
-                    if (rep != null)
-                        data = data.copy(weather = fillWeather(data.weather, rep))
+                // free) rather than leaving lanes empty while data exists.
+                // The page's own weather table also stops ~48h out while
+                // the report goes ~8d — append its 3-hourly periods beyond
+                // the scraped span so wind/swell lanes cover the window.
+                if (data.latitude != null && data.longitude != null) {
+                    val lastW = data.weather.maxOfOrNull { it.startMillis } ?: 0L
+                    val short = lastW < System.currentTimeMillis() +
+                        96L * 3600_000
+                    val gaps = data.weather.any {
+                        it.swellHeightM == null || it.windSpeedKmh == null }
+                    if (short || gaps) {
+                        val rep = runCatching {
+                            getWeatherReport(data.latitude!!, data.longitude!!)
+                        }.getOrNull()
+                        if (rep != null) {
+                            val filled = fillWeather(data.weather, rep)
+                            val last = filled.maxOfOrNull { it.startMillis }
+                                ?: 0L
+                            val extended = if (last > 0) {
+                                filled + weatherPeriodsFromReport(rep)
+                                    .filter { it.startMillis > last }
+                            } else weatherPeriodsFromReport(rep)
+                            data = data.copy(weather = extended)
+                        }
+                    }
                 }
                 cached = data
                 cacheFile(loc).writeText(json.encodeToString(TideData.serializer(), data))
