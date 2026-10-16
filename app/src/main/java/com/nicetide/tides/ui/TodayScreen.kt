@@ -164,6 +164,10 @@ fun TodayScreen(
             tempUnit = tempUnit,
             onOpenLocations = onOpenLocations,
             onWeather = onWeather,
+            // short viewports starve the ocean window to nothing — drop the
+            // display-size title stack for a one-line masthead there
+            compact = androidx.compose.ui.platform.LocalConfiguration.current
+                .screenHeightDp < 500,
         )
 
         // advisory chip — opens an in-app detail sheet rendering the issuing
@@ -1086,10 +1090,108 @@ private fun OceanMasthead(
     tempUnit: String,
     onOpenLocations: (() -> Unit)?,
     onWeather: (() -> Unit)?,
+    /** short viewports (phone landscape): one-line title + conditions so the
+     *  ocean window keeps a usable share of the pane. */
+    compact: Boolean = false,
 ) {
     val dim = MaterialTheme.colorScheme.onSurface
     val haptics = LocalHapticFeedback.current
     val (nameSrc, nameScale) = rememberPressScale()
+    // meta — region · station-local time · freshness and source
+    val meta = listOfNotNull(
+        data.locationName.substringAfter(",", "").trim()
+            .takeIf { it.isNotEmpty() },
+        Format.time(now, offset, timeFormat)
+            .lowercase(java.util.Locale.US),
+        Format.provenance(data, stale, placeName).takeIf { it.isNotEmpty() },
+    ).joinToString("  ·  ")
+    val period = remember(data, now) {
+        data.weather.firstOrNull {
+            it.startMillis + it.durationSeconds * 1000 > now }
+    }
+    val line = conditionsLine(period, units, data.airTempC,
+        data.waterTempC, windUnit, tempUnit)
+    if (compact) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = nameScale.value; scaleY = nameScale.value }
+                    .clip(RoundedCornerShape(10.dp))
+                    .let { m ->
+                        if (onOpenLocations != null)
+                            m.clickable(nameSrc,
+                                androidx.compose.foundation.LocalIndication.current,
+                                onClick = {
+                                    haptics.performHapticFeedback(
+                                        HapticFeedbackType.LongPress)
+                                    onOpenLocations()
+                                }) else m }
+                    .semantics {
+                        contentDescription = "$placeName — choose location" }
+                    .padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            ) {
+                Text(
+                    placeName,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (onOpenLocations != null) Icon(
+                    Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = dim.copy(alpha = 0.4f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            if (meta.isNotEmpty()) Text(
+                meta,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFeatureSettings = "tnum"),
+                color = dim.copy(alpha = 0.55f),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
+            if (line.isNotEmpty()) {
+                val (condSrc, condScale) = rememberPressScale()
+                Text(
+                    line,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFeatureSettings = "tnum"),
+                    color = dim.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .graphicsLayer {
+                            scaleX = condScale.value; scaleY = condScale.value }
+                        .clip(RoundedCornerShape(8.dp))
+                        .let { m ->
+                            if (onWeather != null)
+                                m.clickable(condSrc,
+                                    androidx.compose.foundation.LocalIndication.current,
+                                    onClick = {
+                                        haptics.performHapticFeedback(
+                                            HapticFeedbackType.LongPress)
+                                        onWeather()
+                                    })
+                                    .semantics {
+                                        contentDescription = "Weather conditions —" +
+                                            " opens the weather page" }
+                            else m }
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        return
+    }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1129,14 +1231,6 @@ private fun OceanMasthead(
                 modifier = Modifier.size(20.dp),
             )
         }
-        // meta — region · station-local time · freshness and source
-        val meta = listOfNotNull(
-            data.locationName.substringAfter(",", "").trim()
-                .takeIf { it.isNotEmpty() },
-            Format.time(now, offset, timeFormat)
-                .lowercase(java.util.Locale.US),
-            Format.provenance(data, stale, placeName).takeIf { it.isNotEmpty() },
-        ).joinToString("  ·  ")
         if (meta.isNotEmpty()) Text(
             meta,
             style = MaterialTheme.typography.labelLarge.copy(
@@ -1146,12 +1240,6 @@ private fun OceanMasthead(
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
         // live conditions — summary · wind · air/sea · swell; tap → Weather
-        val period = remember(data, now) {
-            data.weather.firstOrNull {
-                it.startMillis + it.durationSeconds * 1000 > now }
-        }
-        val line = conditionsLine(period, units, data.airTempC,
-            data.waterTempC, windUnit, tempUnit)
         if (line.isNotEmpty()) {
             val (condSrc, condScale) = rememberPressScale()
             Text(
