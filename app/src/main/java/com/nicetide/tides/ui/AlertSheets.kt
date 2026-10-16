@@ -44,7 +44,6 @@ import com.nicetide.tides.data.Quake
 import com.nicetide.tides.ui.theme.TideRadius
 import com.nicetide.tides.ui.theme.TideTokens
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -508,7 +507,7 @@ private fun mmiRoman(mmi: Double): String {
 private fun fmtWhen(millis: Long, offset: ZoneId, tf: String): String {
     if (millis <= 0) return "—"
     val t = Instant.ofEpochMilli(millis).atZone(offset)
-    val date = LocalDate.ofInstant(t.toInstant(), offset)
+    val date = t.toLocalDate()
         .format(DateTimeFormatter.ofPattern("EEE MMM d", Locale.US))
     val time = if (tf == "24")
         t.format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))

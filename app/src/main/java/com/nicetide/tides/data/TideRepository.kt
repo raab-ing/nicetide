@@ -117,15 +117,20 @@ class TideRepository private constructor(private val appContext: Context) {
     // ---------------- Settings / selected location ----------------
 
     var selectedLocation: TideLocation
-        get() = TideLocation(
-            slug = prefs.getString(KEY_LOC_SLUG, DEFAULT_LOCATION.slug)!!,
-            name = prefs.getString(KEY_LOC_NAME, DEFAULT_LOCATION.name)!!,
-            country = prefs.getString(KEY_LOC_COUNTRY, DEFAULT_LOCATION.country)!!,
-            latitude = prefs.getString(KEY_LOC_LAT, null)?.toDoubleOrNull(),
-            longitude = prefs.getString(KEY_LOC_LON, null)?.toDoubleOrNull(),
-            noTides = prefs.getBoolean(KEY_LOC_NOTIDES, false),
-            timeZoneId = prefs.getString(KEY_LOC_TZ, null),
-        )
+        // getString throws ClassCastException on wrong-typed values — a
+        // malformed prefs file must degrade to the default location, not
+        // crash the ViewModel at startup
+        get() = runCatching {
+            TideLocation(
+                slug = prefs.getString(KEY_LOC_SLUG, DEFAULT_LOCATION.slug)!!,
+                name = prefs.getString(KEY_LOC_NAME, DEFAULT_LOCATION.name)!!,
+                country = prefs.getString(KEY_LOC_COUNTRY, DEFAULT_LOCATION.country)!!,
+                latitude = prefs.getString(KEY_LOC_LAT, null)?.toDoubleOrNull(),
+                longitude = prefs.getString(KEY_LOC_LON, null)?.toDoubleOrNull(),
+                noTides = prefs.getBoolean(KEY_LOC_NOTIDES, false),
+                timeZoneId = prefs.getString(KEY_LOC_TZ, null),
+            )
+        }.getOrDefault(DEFAULT_LOCATION)
         set(value) {
             // merge with anything stored for this slug — deep links and
             // trimmed recents can arrive as a bare slug, but a geocoded
