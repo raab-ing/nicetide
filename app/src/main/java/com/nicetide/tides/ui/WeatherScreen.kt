@@ -44,17 +44,39 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Air
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.BeachAccess
+import androidx.compose.material.icons.outlined.BubbleChart
+import androidx.compose.material.icons.outlined.Castle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Cyclone
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DeviceThermostat
+import androidx.compose.material.icons.outlined.DirectionsBoat
+import androidx.compose.material.icons.outlined.DirectionsRun
+import androidx.compose.material.icons.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.EmojiNature
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.InvertColors
+import androidx.compose.material.icons.outlined.Kayaking
+import androidx.compose.material.icons.outlined.Kitesurfing
 import androidx.compose.material.icons.outlined.Landslide
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.North
+import androidx.compose.material.icons.outlined.OutdoorGrill
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Pool
+import androidx.compose.material.icons.outlined.ScubaDiving
+import androidx.compose.material.icons.outlined.SetMeal
+import androidx.compose.material.icons.outlined.SportsVolleyball
+import androidx.compose.material.icons.outlined.Surfing
+import androidx.compose.material.icons.outlined.Terrain
+import androidx.compose.material.icons.outlined.Toys
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -2090,6 +2112,33 @@ private fun aqiTint(aqi: Double): Color = when {
 
 // ------------------------------------------------------------------ hourly
 
+/** Per-activity pictogram for the Go Score cells — a fixed map so every
+ *  published activity id resolves to a real Material glyph. */
+private fun goScoreIcon(key: String) = when (key) {
+    "surf" -> Icons.Outlined.Surfing
+    "swim" -> Icons.Outlined.Pool
+    "snorkel" -> Icons.Outlined.ScubaDiving
+    "kitesurf" -> Icons.Outlined.Kitesurfing
+    "paddle" -> Icons.Outlined.Kayaking
+    "boating" -> Icons.Outlined.DirectionsBoat
+    "fishing" -> Icons.Outlined.SetMeal
+    "tidepool" -> Icons.Outlined.BubbleChart
+    "beachcomb" -> Icons.Outlined.TravelExplore
+    "fossil" -> Icons.Outlined.Terrain
+    "birds" -> Icons.Outlined.EmojiNature
+    "photo" -> Icons.Outlined.PhotoCamera
+    "run" -> Icons.Outlined.DirectionsRun
+    "games" -> Icons.Outlined.SportsVolleyball
+    "kitefly" -> Icons.Outlined.Toys
+    "sand" -> Icons.Outlined.Castle
+    "sunbathe" -> Icons.Outlined.BeachAccess
+    "picnic" -> Icons.Outlined.OutdoorGrill
+    "cleanup" -> Icons.Outlined.DeleteSweep
+    "bonfire" -> Icons.Outlined.LocalFireDepartment
+    "stargaze" -> Icons.Outlined.NightsStay
+    else -> Icons.Outlined.DirectionsWalk     // "walk" + any future id
+}
+
 /** Go Score — per-activity 0–100 verdict with the top reason; grayed and
  *  flagged when part of the input (tides/marine) isn't available. */
 @Composable
@@ -2128,6 +2177,24 @@ private fun GoScoreCard(
                                 Modifier.weight(1f).padding(end = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
+                                val verdict = when {
+                                    s.partial && s.score == 0 ->
+                                        MaterialTheme.colorScheme.onSurface
+                                            .copy(alpha = 0.35f)
+                                    s.score >= 70 -> MaterialTheme.colorScheme.primary
+                                    s.score >= 45 -> MaterialTheme.colorScheme.tertiary
+                                    else -> MaterialTheme.colorScheme.error
+                                }
+                                // the glyph rides the verdict colour so the
+                                // badge reads as one unit; the label text
+                                // already names it for screen readers
+                                Icon(
+                                    goScoreIcon(key),
+                                    contentDescription = null,
+                                    tint = verdict,
+                                    modifier = Modifier.size(19.dp)
+                                        .padding(bottom = 2.dp),
+                                )
                                 Text(label.uppercase(),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -2138,14 +2205,7 @@ private fun GoScoreCard(
                                     else "${s.score}",
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = when {
-                                        s.partial && s.score == 0 ->
-                                            MaterialTheme.colorScheme.onSurface
-                                                .copy(alpha = 0.35f)
-                                        s.score >= 70 -> MaterialTheme.colorScheme.primary
-                                        s.score >= 45 -> MaterialTheme.colorScheme.tertiary
-                                        else -> MaterialTheme.colorScheme.error
-                                    },
+                                    color = verdict,
                                 )
                                 Text(
                                     if (s.partial)
