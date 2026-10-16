@@ -48,6 +48,43 @@ object TideMath {
     fun countdownTo(event: TideEvent, timeMillis: Long): Long =
         (event.epochMillis - timeMillis).coerceAtLeast(0)
 
+    /**
+     * Published extrema this far apart imply the provider skipped a shallow
+     * extremum — a semidiurnal or mixed station cannot physically run a
+     * single 9h+ half-cycle, so the plain cosine draws a misleadingly
+     * smooth arc through the gap. Inside such gaps the curve is instead
+     * shaped by the station's own harmonic fit (see [guidedHeight]); where
+     * the fit genuinely agrees with the cosine — e.g. a truly diurnal
+     * stretch — its correction is ~0 and nothing changes.
+     */
+    const val GUIDED_GAP_MILLIS: Long = 9L * 3600_000
+
+    /**
+     * Guidance is only trusted when the harmonic fit demonstrably
+     * reproduces this station's own published extrema — a fit worse than
+     * this has no authority to reshape the curve, and the plain cosine
+     * stays.
+     */
+    const val GUIDED_MAX_RMSE_METERS: Double = 0.25
+
+    /**
+     * Height inside a wide extrema gap, shaped by the station's harmonic
+     * fit. Cosine-interpolates the published anchors exactly, then adds the
+     * fit's deviation from *its own* cosine between the same anchors — the
+     * residual is ~0 at both ends, so the real published values are hit
+     * exactly while the interior restores the mixed-tide shoulder the
+     * provider didn't list.
+     */
+    fun guidedHeight(prev: TideEvent, next: TideEvent, t: Long, model: HarmonicFit.Model): Double {
+        val span = (next.epochMillis - prev.epochMillis).toDouble()
+        if (span <= 0) return next.heightMeters
+        val f = (1 - cos(PI * (t - prev.epochMillis) / span)) / 2
+        val base = prev.heightMeters + (next.heightMeters - prev.heightMeters) * f
+        val m1 = model.height(prev.epochMillis)
+        val m2 = model.height(next.epochMillis)
+        return base + (model.height(t) - (m1 + (m2 - m1) * f))
+    }
+
     /** Min/max heights across all events — used to set chart y-bounds. */
     fun heightRange(events: List<TideEvent>): Pair<Double, Double> {
         if (events.isEmpty()) return -1.0 to 1.0
@@ -116,9 +153,14 @@ object TideMath {
      * linearly scanning the whole list per call. Safe for non-monotonic
      * queries (rewinds the cursor when needed). Not thread-safe.
      */
-    class HeightSampler(events: List<TideEvent>) {
+    class HeightSampler(
+        events: List<TideEvent>,
+        private val model: HarmonicFit.Model? = null,
+    ) {
         val sorted = events.sortedBy { it.epochMillis }
         private var i = 0   // index of the last event at-or-before the last query
+        private val guided = model != null &&
+            model.rmseMeters <= GUIDED_MAX_RMSE_METERS
 
         fun at(t: Long): Double? {
             if (sorted.isEmpty()) return null
@@ -130,6 +172,8 @@ object TideMath {
             val next = sorted[i + 1]
             val span = (next.epochMillis - prev.epochMillis).toDouble()
             if (span <= 0) return next.heightMeters
+            if (guided && span > GUIDED_GAP_MILLIS)
+                return guidedHeight(prev, next, t, model!!)
             val x = (t - prev.epochMillis) / span
             val f = (1 - cos(PI * x)) / 2
             return prev.heightMeters + (next.heightMeters - prev.heightMeters) * f
@@ -156,13 +200,27 @@ object TideMath {
             // interpolated heights at the window edges so the curve never clips
             at(fromMillis)?.let { if (it < min) min = it; if (it > max) max = it; any = true }
             at(toMillis)?.let { if (it < min) min = it; if (it > max) max = it; any = true }
+            // a guided gap can hold an interior excursion the extrema alone
+            // don't show — coarse sweep so the y-range contains the curve
+            if (guided) {
+                val st = ((toMillis - fromMillis) / 40).coerceAtLeast(60_000L)
+                var ts = fromMillis + st / 2
+                while (ts < toMillis) {
+                    at(ts)?.let {
+                        if (it < min) min = it
+                        if (it > max) max = it
+                    }
+                    ts += st
+                }
+            }
             if (!any) return heightRange(sorted)
             val pad = (max - min) * 0.08
             return (min - pad) to (max + pad)
         }
     }
 
-    fun sampler(events: List<TideEvent>) = HeightSampler(events)
+    fun sampler(events: List<TideEvent>, model: HarmonicFit.Model? = null) =
+        HeightSampler(events, model)
 
     /**
      * The [p]-quantile (0..1) of HIGH-tide heights, or null when there are no
