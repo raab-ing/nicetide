@@ -68,6 +68,13 @@ object Slackwater {
             TideEvent(if (high) TideType.HIGH else TideType.LOW, t, level)
         }.orEmpty()
         if (events.size < 4) return null
+        val km = root["distance"]?.jsonPrimitive?.doubleOrNull
+        // the API always answers with *a* nearest station — for points its
+        // catalog doesn't cover that can be hundreds of km away in a wholly
+        // different regime (Incheon resolves Tsushima, Japan at ~400 km).
+        // Beyond the same ~200 km bound NOAA uses, "nearest" is misleading
+        // rather than helpful, so callers treat it as no coverage.
+        if (km != null && km > 200.0) return null
 
         return Result(
             events = events.sortedBy { it.epochMillis },
@@ -76,7 +83,7 @@ object Slackwater {
             stationLat = st?.get("latitude")?.jsonPrimitive?.doubleOrNull ?: lat,
             stationLon = st?.get("longitude")?.jsonPrimitive?.doubleOrNull ?: lon,
             stationTzId = st?.get("timezone")?.jsonPrimitive?.contentOrNull,
-            distanceKm = root["distance"]?.jsonPrimitive?.doubleOrNull,
+            distanceKm = km,
         )
     }
 

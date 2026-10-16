@@ -1637,7 +1637,11 @@ class TideRepository private constructor(private val appContext: Context) {
                 return http.newCall(r).execute().use { resp ->
                     if (!resp.isSuccessful) emptyList()
                     else AC_ROW.findAll(resp.body!!.string()).map { m ->
-                        PlaceSuggestion(m.groupValues[2], m.groupValues[3])
+                        // the feed is a JS single-quoted literal — captured
+                        // groups keep raw escapes ("Inch\'on"), unescape them
+                        PlaceSuggestion(
+                            m.groupValues[2].unescapeJs(),
+                            m.groupValues[3].unescapeJs())
                     }.toList()
                 }
             }
@@ -1648,9 +1652,45 @@ class TideRepository private constructor(private val appContext: Context) {
                 // many query tokens each name+region actually contains
                 val tokens = query.lowercase()
                     .split(Regex("[\\s,]+")).filter { it.isNotBlank() }
-                val raw = acRows(query).ifEmpty {
+                var raw = acRows(query).ifEmpty {
                     tokens.firstOrNull { it.length >= 2 }
                         ?.let { acRows(it) } ?: emptyList()
+                }
+                // punctuation in the catalog defeats the matcher —
+                // "incheon" can't reach "Inch'on", "saint-malo" can't
+                // reach "Saint Malo", and the server's fuzzy fallback
+                // can answer the wrong place entirely ("incheon" →
+                // Winchelsea Island, Canada). When no row survives a
+                // letters-only prefix test, shrink the probe prefix and
+                // merge; rank by common-prefix length so the catalog
+                // row outranks fuzzy noise.
+                val probe = tokens.firstOrNull { it.length >= 4 }
+                if (probe != null) {
+                    val q = probe.filter { it.isLetterOrDigit() }
+                    fun normalized(name: String) =
+                        name.lowercase().filter { it.isLetterOrDigit() }
+                    fun strong(s: PlaceSuggestion) =
+                        normalized(s.name).let { hay ->
+                            hay.startsWith(q.take(4)) ||
+                                q.startsWith(hay.take(4)) }
+                    if (raw.none(::strong)) {
+                        // keep shrinking until a row survives the letters-
+                        // only test — the server's own fuzzy rows can be
+                        // wrong-place noise ("inche"→Winchelsea), so an
+                        // early non-empty answer isn't a stop condition
+                        var hits = emptyList<PlaceSuggestion>()
+                        for (n in probe.length - 1 downTo 4) {
+                            val rows = acRows(probe.take(n))
+                            if (rows.any(::strong)) {
+                                hits = rows.filter(::strong)
+                                break
+                            }
+                        }
+                        raw = (hits + raw).distinct()
+                            .sortedByDescending { s ->
+                                q.commonPrefixWith(normalized(s.name)).length
+                            }
+                    }
                 }
                 if (tokens.size < 2) raw
                 else raw.sortedByDescending { s ->
@@ -1662,6 +1702,17 @@ class TideRepository private constructor(private val appContext: Context) {
 
     private val AC_ROW = Regex(
         """\[\s*'((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'\s*\]""")
+
+    /** Undo JS single-quoted-string escapes — the feed emits `\'` and `\\`. */
+    private fun String.unescapeJs() = buildString {
+        var i = 0
+        val s = this@unescapeJs
+        while (i < s.length) {
+            if (s[i] == '\\' && i + 1 < s.length) {
+                append(s[i + 1]); i += 2
+            } else append(s[i++])
+        }
+    }
 
     /**
      * GPS/pin → nearest tide location: the site's /locations/nearest endpoint
