@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
@@ -82,6 +83,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -301,6 +303,19 @@ fun NiceTideApp(
                     onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } },
                     onBack = { nav.popBackStack() })
 
+                // short viewports (phone landscape): the bottom bar can't fit —
+                // it moves to a left rail inside the content row
+                val compactHeight = LocalConfiguration.current.screenHeightDp < 500
+                Row(Modifier.weight(1f)) {
+                if (compactHeight && route in TAB_ROUTES) {
+                    FloatingNav(route = route, hasTides = hasTides,
+                        onNavigate = { dest ->
+                            nav.navigate(dest) {
+                                popUpTo(nav.graph.findStartDestination().id)
+                                launchSingleTop = true
+                            }
+                        }, vertical = true)
+                }
                 Box(Modifier.weight(1f)) {
                     val ambient = motionEnabled()
                     // first run — push the picker before any tide UI so a
@@ -662,8 +677,9 @@ fun NiceTideApp(
                         }
                     }
                 }
+                }
 
-                if (route in TAB_ROUTES) {
+                if (!compactHeight && route in TAB_ROUTES) {
                     Box(Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center) {
                     FloatingNav(route = route, hasTides = hasTides,
@@ -1098,7 +1114,7 @@ private fun ChartModeChips(
  */
 @Composable
 private fun FloatingNav(route: String?, hasTides: Boolean,
-    onNavigate: (String) -> Unit) {
+    onNavigate: (String) -> Unit, vertical: Boolean = false) {
     data class Dest(val route: String, val label: String, val icon: ImageVector)
     val dests = listOf(
         Dest("today", "Today", Icons.Outlined.Waves),
@@ -1116,6 +1132,81 @@ private fun FloatingNav(route: String?, hasTides: Boolean,
             stiffness = Spring.StiffnessMediumLow)),
         label = "navIndicator",
     )
+    if (vertical) {
+        // portrait-height is the scarce resource in landscape — the bar moves
+        // to a left rail so the content column keeps the full pane height
+        Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+            shape = RoundedCornerShape(28.dp),
+            border = glassBorder(),
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(start = 8.dp, top = 10.dp, bottom = 10.dp)
+                .width(64.dp),
+        ) {
+            androidx.compose.foundation.layout.BoxWithConstraints(
+                Modifier.fillMaxSize()) {
+                val itemH = maxHeight / dests.size
+                Box(
+                    Modifier
+                        .offset { IntOffset(0, (itemH.toPx() * animIndex).toInt()) }
+                        .fillMaxWidth()
+                        .height(itemH)
+                        .padding(horizontal = 5.dp, vertical = 4.dp)
+                        .background(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                            RoundedCornerShape(22.dp),
+                        )
+                )
+                Column(Modifier.fillMaxSize()) {
+                    for (d in dests) {
+                        val selected = route == d.route ||
+                            (route == null && d.route == "today")
+                        val tint by animateColorAsState(
+                            if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            motionSpec(spring()),
+                            label = "navTint",
+                        )
+                        val (itemSrc, itemScale) = rememberPressScale()
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = itemScale.value
+                                    scaleY = itemScale.value }
+                                .clickable(itemSrc,
+                                    androidx.compose.foundation
+                                        .LocalIndication.current) {
+                                    onNavigate(d.route) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(d.icon, contentDescription = null,
+                                tint = tint, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.height(2.dp))
+                            val labelStyle = MaterialTheme.typography.labelSmall
+                                .let {
+                                    val fs = LocalDensity.current.fontScale
+                                    it.copy(fontSize = it.fontSize *
+                                        (minOf(fs, 1.15f) / fs))
+                                }
+                            Text(
+                                d.label,
+                                style = labelStyle,
+                                color = tint,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style
+                                    .TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     Surface(
         // scheme-derived glass: the bar follows the active palette rather
         // than a fixed navy — 90% opaque keeps it floating on the gradient
