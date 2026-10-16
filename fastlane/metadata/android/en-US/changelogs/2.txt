@@ -1,0 +1,1 @@
+Open-source release readiness: MIT license, backup rules, predictive back, themed-icon monochrome layers, real NOAA tidal-current predictions, and a first-run location prompt.
