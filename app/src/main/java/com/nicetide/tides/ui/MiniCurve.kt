@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nicetide.tides.data.HarmonicFit
 import com.nicetide.tides.data.TideData
 import com.nicetide.tides.data.TideEvent
 import com.nicetide.tides.data.TideMath
@@ -96,6 +97,11 @@ fun MiniCurve(
     showNow: Boolean = true,
     /** Feathered night bands behind the water (Today hero). */
     showNight: Boolean = false,
+    /** Pager-shared y-range (Today hero): when set, every page draws the
+     *  curve on the same ruler so the water level lines up across the
+     *  day boundary during a swipe. Standalone uses (Tables day cards)
+     *  leave it null and keep their per-window zoom. */
+    rangeOverride: Pair<Double, Double>? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val palette = LocalTidePalette.current
@@ -137,7 +143,11 @@ fun MiniCurve(
             if (timeFormat == "24") "H" else "ha", Locale.US) }
     val linePath = remember { Path() }
     val fillPath = remember { Path() }
-    val sampler = remember(events) { TideMath.sampler(events) }
+    // sparse-source guidance: a harmonic fit of this station's own extrema
+    // reshapes suspicious >9h gaps into the mixed-tide shoulder the
+    // provider skipped — gated inside the sampler by the fit's own RMSE
+    val shapeModel = remember(events) { HarmonicFit.fit(events) }
+    val sampler = remember(events, shapeModel) { TideMath.sampler(events, shapeModel) }
 
     // finger position as a 0..1 fraction of the curve — null when untouched
     var scrub by remember { mutableStateOf<Float?>(null) }
@@ -284,14 +294,29 @@ fun MiniCurve(
         val cy = labelPad
 
         var lo = Double.MAX_VALUE; var hi = -Double.MAX_VALUE
-        for (e in extrema) {
-            lo = minOf(lo, e.heightMeters); hi = maxOf(hi, e.heightMeters)
+        if (rangeOverride != null) {
+            // shared ruler — the override is already padded
+            lo = rangeOverride.first; hi = rangeOverride.second
+        } else {
+            for (e in extrema) {
+                lo = minOf(lo, e.heightMeters); hi = maxOf(hi, e.heightMeters)
+            }
+            // the drawn curve, not just its anchors — edge values plus a
+            // sweep of the window, so a guided gap's interior excursion
+            // can't clip at the canvas edge
+            val sweepStep = ((toMillis - fromMillis) / 40).coerceAtLeast(60_000L)
+            var ts = fromMillis
+            while (ts <= toMillis) {
+                sampler.at(ts)?.let {
+                    lo = minOf(lo, it); hi = maxOf(hi, it)
+                }
+                ts += sweepStep
+            }
+            if (hi <= lo) { lo = 0.0; hi = 1.0 }
+            val pad = (hi - lo) * 0.10
+            lo -= pad; hi += pad
         }
-        sampler.at(fromMillis)?.let { lo = minOf(lo, it); hi = maxOf(hi, it) }
-        sampler.at(toMillis)?.let { lo = minOf(lo, it); hi = maxOf(hi, it) }
         if (hi <= lo) { lo = 0.0; hi = 1.0 }
-        val pad = (hi - lo) * 0.10
-        lo -= pad; hi += pad
 
         fun x(t: Long) = ((t - fromMillis).toFloat() / (toMillis - fromMillis)) * w
 

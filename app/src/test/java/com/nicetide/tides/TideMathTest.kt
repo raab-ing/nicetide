@@ -1,6 +1,7 @@
 package com.nicetide.tides
 
 import com.nicetide.tides.data.DayTides
+import com.nicetide.tides.data.HarmonicFit
 import com.nicetide.tides.data.TideEvent
 import com.nicetide.tides.data.TideMath
 import com.nicetide.tides.data.TideType
@@ -234,5 +235,77 @@ class TideMathTest {
         assertNull(TideMath.rangeIndex(oneEvent, listOf(oneEvent)))
         assertNull(TideMath.rangeIndex(
             DayTides("2023-11-14", emptyList()), emptyList()))
+    }
+
+    // ---- sparse-gap guidance ----
+
+    // 16 days of synthetic mixed-tide heights from two real constituents,
+    // events every 3h except one deleted 18h stretch (the provider-skipped
+    // shallow extremum case — e.g. a sparse satellite page)
+    private fun syntheticSeries(): Pair<List<TideEvent>, (Long) -> Double> {
+        val synth = { t: Long ->
+            val th = t / 3_600_000.0
+            3.0 + 1.0 * kotlin.math.cos(2 * Math.PI * th / 12.4206012) +
+                0.35 * kotlin.math.cos(2 * Math.PI * th / 23.9344721 + 1.0)
+        }
+        val gapStart = 8L * 24 * 3600_000     // day 8: events removed inside
+        val gapEnd = gapStart + 18L * 3600_000
+        val events = mutableListOf<TideEvent>()
+        var t = 0L
+        var high = false
+        while (t < 16L * 24 * 3600_000) {
+            if (t in gapStart + 1 until gapEnd) { t += 3L * 3600_000; continue }
+            events += ev(t, synth(t),
+                if (high) TideType.HIGH else TideType.LOW)
+            high = !high
+            t += 3L * 3600_000
+        }
+        return events to synth
+    }
+
+    @Test
+    fun guidedHeightHitsPublishedAnchorsExactly() {
+        val (events, _) = syntheticSeries()
+        val model = HarmonicFit.fit(events)!!
+        val gs = 8L * 24 * 3600_000
+        val prev = events.last { it.epochMillis <= gs }
+        val next = events.first { it.epochMillis >= gs + 18L * 3600_000 }
+        assertEquals(prev.heightMeters,
+            TideMath.guidedHeight(prev, next, prev.epochMillis, model), 1e-9)
+        assertEquals(next.heightMeters,
+            TideMath.guidedHeight(prev, next, next.epochMillis, model), 1e-9)
+    }
+
+    @Test
+    fun guidedSamplerReshapesWideGapToModelShoulder() {
+        val (events, synth) = syntheticSeries()
+        val model = HarmonicFit.fit(events)!!
+        val mid = 8L * 24 * 3600_000 + 9L * 3600_000   // centre of the 18h gap
+        val guided = TideMath.sampler(events, model).at(mid)!!
+        val plain = TideMath.sampler(events).at(mid)!!
+        // the guided curve follows the fitted constituents, not the cosine
+        assertTrue(kotlin.math.abs(guided - plain) > 0.02)
+        assertEquals(synth(mid), guided, 0.2)
+    }
+
+    @Test
+    fun guidedSamplerLeavesNormalGapsOnCosine() {
+        val (events, _) = syntheticSeries()
+        val model = HarmonicFit.fit(events)!!
+        // a normal 3h gap far from the deleted stretch — identical to plain
+        val t = 3L * 24 * 3600_000 + 90L * 60_000
+        assertEquals(TideMath.sampler(events).at(t)!!,
+            TideMath.sampler(events, model).at(t)!!, 1e-9)
+    }
+
+    @Test
+    fun weakFitDisablesGuidance() {
+        val (events, _) = syntheticSeries()
+        // a fit that can't reproduce its own station has no authority to
+        // reshape — the sampler must fall back to the plain cosine
+        val weak = HarmonicFit.Model(DoubleArray(19), 0L, rmseMeters = 0.5)
+        val mid = 8L * 24 * 3600_000 + 9L * 3600_000
+        assertEquals(TideMath.sampler(events).at(mid)!!,
+            TideMath.sampler(events, weak).at(mid)!!, 1e-9)
     }
 }
