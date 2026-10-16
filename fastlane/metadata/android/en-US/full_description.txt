@@ -32,7 +32,7 @@ Every data point has a primary plus at least one backup source, all fetched dire
 
 <b>Privacy</b>
 
-No accounts, no ads, no analytics, no tracking. Requests go straight from your device to the public data providers (NOAA, Open-Meteo, MET Norway, USGS, and friends).
+No accounts, no ads, no analytics, no tracking. Requests go straight from your device to the public data providers (NOAA, Open-Meteo, MET Norway, USGS, ECCC, Met Office/Meteoalarm, BOM, KMA, and friends).
 
 <b>Open source</b>
 

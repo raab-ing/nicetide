@@ -87,7 +87,9 @@ directly from the device (no app server in the path):
   confident quiet.
 - **Tropical systems:** NHC (Atlantic/E Pacific) ∪ JTWC (W Pacific/
   Indian/S hemisphere) — disjoint basins, unioned.
-- **Advisories:** NWS → met.no metalerts → GDACS.
+- **Advisories:** NWS (US) · ECCC (Canada) · Met Office via Meteoalarm
+  (UK) · BOM per-state feeds (Australia) · KMA (Korea) · met.no metalerts
+  (Europe) → GDACS (worldwide disaster-level).
 - **Space weather:** NOAA SWPC → GFZ Potsdam Kp (Kp-only degraded card).
 - **Air quality:** Open-Meteo → WAQI (optional user token).
 - **Launches:** TheSpaceDevs LL2 (no comparable free backup exists).
