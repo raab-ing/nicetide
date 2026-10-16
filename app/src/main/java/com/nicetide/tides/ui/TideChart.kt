@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nicetide.tides.data.DayTides
+import com.nicetide.tides.data.HarmonicFit
 import com.nicetide.tides.data.TideData
 import com.nicetide.tides.data.TideEvent
 import com.nicetide.tides.data.TideMath
@@ -227,7 +228,11 @@ fun TideChart(
     // Draw-loop reuse: pan/zoom/reveal redraw at 60fps, so the sampler and
     // every Path/PathMeasure live across frames — rebuilt state is rewound,
     // not reallocated
-    val sampler = remember(events) { TideMath.sampler(events) }
+    // sparse-source guidance: a harmonic fit of this station's own extrema
+    // reshapes suspicious >9h gaps into the mixed-tide shoulder the
+    // provider skipped — gated inside the sampler by the fit's own RMSE
+    val shapeModel = remember(events) { HarmonicFit.fit(events) }
+    val sampler = remember(events, shapeModel) { TideMath.sampler(events, shapeModel) }
     val strokePath = remember { Path() }
     val fillPath = remember { Path() }
     val segPath = remember { Path() }

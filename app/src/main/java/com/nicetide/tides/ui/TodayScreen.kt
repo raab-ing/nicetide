@@ -301,6 +301,11 @@ fun TodayScreen(
 
         // ---- the ocean window: one page per day — hero + curve slide
         // together as a unit, one body of water moving under glass ----
+        // one ruler for every page: the curve a day draws must meet its
+        // neighbours at the shared boundary during a swipe, so the y-range
+        // is computed once over the whole series instead of per page
+        val sharedRange = remember(data.allEvents) {
+            TideMath.heightRange(data.allEvents) }
         androidx.compose.runtime.key(data.locationSlug) {
             HorizontalPager(
                 state = pagerState,
@@ -308,7 +313,7 @@ fun TodayScreen(
             ) { page ->
                 DayPage(page, data, units, timeFormat, offset, now, today,
                     chartFill, chartLabels, chartMarkers, chartNowline,
-                    chartNight, onNightToggle,
+                    chartNight, onNightToggle, sharedRange,
                     outlookLine = report?.let { r ->
                         com.nicetide.tides.data.Insights.outlook(
                             r, now, offset, timeFormat, units, windUnit) })
@@ -358,6 +363,7 @@ private fun DayPage(
     chartNowline: Boolean = true,
     chartNight: Boolean = true,
     onNightToggle: (() -> Unit)? = null,
+    sharedRange: Pair<Double, Double>? = null,
     outlookLine: String? = null,
 ) {
     val day = data.days.getOrNull(page)
@@ -576,6 +582,7 @@ private fun DayPage(
                 showMarkers = chartMarkers,
                 showNow = chartNowline,
                 showNight = chartNight,
+                rangeOverride = sharedRange,
             )
             // night-band switch lives on the water it controls — a quiet
             // moon glyph, top-right, lit accent while shading is on
