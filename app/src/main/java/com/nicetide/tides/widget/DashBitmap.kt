@@ -303,7 +303,19 @@ object DashBitmap {
         val updP = paint(min(W, H) * 0.042f, x.subC)
         c.drawText(x.data.locationName.substringBefore(",").uppercase(Locale.US),
             pad, y + locP.textSize * 0.8f, locP)
-        val upd = if (x.stale) "stale" else "updated ${ago(x.data.fetchedAt, x.now)}"
+        // the label must describe what this widget actually shows —
+        // weather-driven templates stamp the weather report's fetch,
+        // mixed dashboards the older of the two feeds, tide templates
+        // the tide cache
+        val weatherDriven = template in setOf("forecast", "week", "chartvar",
+            "wind", "surf", "rain", "marine", "weather", "env")
+        val updMillis = when {
+            weatherDriven -> x.weather?.fetchedAt ?: x.data.fetchedAt
+            template == "custom" || template == "conditions" ->
+                min(x.data.fetchedAt, x.weather?.fetchedAt ?: x.data.fetchedAt)
+            else -> x.data.fetchedAt
+        }
+        val upd = if (x.stale) "stale" else "updated ${ago(updMillis, x.now)}"
         c.drawText(upd, W - pad, y + updP.textSize * 0.8f,
             paint(updP.textSize, x.subC, align = Paint.Align.RIGHT))
         y += locP.textSize * (if (shortAxis) 1.3f else 1.9f)
@@ -572,6 +584,12 @@ object DashBitmap {
         val colW = (W - pad * 2) / hours.size
         val labP = paint(min(colW * 0.34f, (H - top) * 0.13f), x.dim(0.55f))
         val varId = x.config.chartVar
+        // condition glyph between the hour and the value when the strip
+        // is tall enough — short strips keep the compact text-only layout
+        val bodyH = H - top - pad * 0.4f
+        val iconR = min(colW * 0.20f,
+            (bodyH - labP.textSize * 3.2f) * 0.30f)
+        val showIcon = iconR >= 5f * x.scale
         hours.forEachIndexed { i, h ->
             val cx = pad + i * colW + colW / 2
             val isNow = i == 0
@@ -581,14 +599,17 @@ object DashBitmap {
             c.drawText(tTxt, cx, top + labP.textSize,
                 paint(labP.textSize, if (isNow) x.accentC else x.dim(0.55f),
                     bold = isNow, align = Paint.Align.CENTER))
+            val iconY = top + labP.textSize * 1.25f + iconR
+            if (showIcon)
+                drawCondIcon(c, cx, iconY, iconR, h.code, h.precipProbPct, x)
             val (vTxt, sTxt) = hourVar(varId, h, x)
             val vP = paint(min(colW, (H - top) * 0.4f) * 0.34f, x.textC, bold = true,
                 align = Paint.Align.CENTER)
-            c.drawText(ellipsize(vTxt, vP, colW * 0.96f), cx,
-                top + labP.textSize + vP.textSize * 1.3f, vP)
+            val vBase = if (showIcon) iconY + iconR + vP.textSize * 1.1f
+                else top + labP.textSize + vP.textSize * 1.3f
+            c.drawText(ellipsize(vTxt, vP, colW * 0.96f), cx, vBase, vP)
             if (sTxt.isNotEmpty()) {
-                c.drawText(sTxt, cx,
-                    top + labP.textSize + vP.textSize * 1.3f + labP.textSize * 1.3f,
+                c.drawText(sTxt, cx, vBase + labP.textSize * 1.3f,
                     paint(labP.textSize, x.subC, align = Paint.Align.CENTER))
             }
         }
