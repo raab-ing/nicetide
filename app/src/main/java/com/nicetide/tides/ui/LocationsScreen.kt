@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
@@ -804,6 +805,7 @@ private fun PinMapDialog(
                 mutableFloatStateOf(MapTiles.latToY(startLat, zInt).toFloat()) }
             val tiles = remember { mutableStateMapOf<String, ImageBitmap>() }
             var tileTick by remember { mutableIntStateOf(0) }
+            var canvasSize by remember { mutableStateOf(IntSize(0, 0)) }
             val scope = rememberCoroutineScope()
 
             fun zoomBy(dz: Int) {
@@ -811,17 +813,26 @@ private fun PinMapDialog(
                 if (nz == zInt) return
                 val f = if (nz > zInt) 2f else 0.5f
                 cx *= f; cy *= f; zInt = nz
+                // re-clamp for the new zoom's viewport height
+                val world = (1 shl zInt).toFloat()
+                cy = MapTiles.clampViewportCenter(
+                    cy, canvasSize.height / MapTiles.TILE.toFloat() / 2f, world)
             }
 
             Box(Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
                 Canvas(
                     Modifier.fillMaxSize()
+                        .onSizeChanged { canvasSize = it }
                         .pointerInput(zInt) {
                             detectDragGestures { _, drag ->
                                 val ts = MapTiles.TILE.toFloat()
                                 cx -= drag.x / ts
                                 cy -= drag.y / ts
+                                // keep the viewport inside the Mercator world
+                                val world = (1 shl zInt).toFloat()
+                                cy = MapTiles.clampViewportCenter(
+                                    cy, size.height / ts / 2f, world)
                             }
                         }
                 ) {
@@ -835,8 +846,9 @@ private fun PinMapDialog(
                     val t1y = floor(cy + h / 2 / ts).toInt()
                     val maxT = (1 shl zInt) - 1
                     for (tx in t0x..t1x) for (ty in t0y..t1y) {
-                        if (tx < 0 || ty < 0 || tx > maxT || ty > maxT) continue
-                        tiles["$zInt/$tx/$ty"]?.let { bmp ->
+                        if (ty < 0 || ty > maxT) continue
+                        val txw = MapTiles.wrapTile(tx, maxT + 1)
+                        tiles["$zInt/$txw/$ty"]?.let { bmp ->
                             val px = (tx - cx) * ts + w / 2
                             val py = (ty - cy) * ts + h / 2
                             drawImage(bmp,
@@ -846,24 +858,28 @@ private fun PinMapDialog(
                     }
                 }
 
-                // tile fetches for the current viewport
-                LaunchedEffect(zInt, tileTick,
+                // tile fetches for the current viewport — same bounds the
+                // draw loop derives from the real canvas (the old fixed ±3
+                // window over-fetched on phones and under-fetched on tablets)
+                LaunchedEffect(zInt, canvasSize, tileTick,
                     (cx * 8).toInt(), (cy * 8).toInt()) {
+                    if (canvasSize.width <= 0 || canvasSize.height <= 0)
+                        return@LaunchedEffect
                     val ts = MapTiles.TILE.toFloat()
-                    // viewport size is canvas-bound; a 6-tile window around
-                    // center covers any phone at these zooms
-                    val t0x = floor(cx - 3).toInt()
-                    val t0y = floor(cy - 3).toInt()
-                    val t1x = floor(cx + 3).toInt()
-                    val t1y = floor(cy + 3).toInt()
+                    val t0x = floor(cx - canvasSize.width / 2f / ts - 1).toInt()
+                    val t0y = floor(cy - canvasSize.height / 2f / ts - 1).toInt()
+                    val t1x = floor(cx + canvasSize.width / 2f / ts + 1).toInt()
+                    val t1y = floor(cy + canvasSize.height / 2f / ts + 1).toInt()
                     val maxT = (1 shl zInt) - 1
+                    val nT = maxT + 1
                     for (tx in t0x..t1x) for (ty in t0y..t1y) {
-                        if (tx < 0 || ty < 0 || tx > maxT || ty > maxT) continue
-                        val k = "$zInt/$tx/$ty"
+                        if (ty < 0 || ty > maxT) continue
+                        val txw = MapTiles.wrapTile(tx, nT)
+                        val k = "$zInt/$txw/$ty"
                         if (!tiles.containsKey(k)) {
                             launch {
-                                tileLoader(MapTiles.osmUrl(zInt, tx, ty),
-                                    "pin_${zInt}_${tx}_$ty")
+                                tileLoader(MapTiles.osmUrl(zInt, txw, ty),
+                                    "pin_${zInt}_${txw}_$ty")
                                     ?.let { tiles[k] = it; tileTick++ }
                             }
                         }
@@ -874,9 +890,8 @@ private fun PinMapDialog(
                         val keep = HashSet<String>()
                         for (tx in (t0x - 2)..(t1x + 2))
                             for (ty in (t0y - 2)..(t1y + 2)) {
-                                if (tx < 0 || ty < 0 || tx > maxT || ty > maxT)
-                                    continue
-                                keep += "$zInt/$tx/$ty"
+                                if (ty < 0 || ty > maxT) continue
+                                keep += "$zInt/${MapTiles.wrapTile(tx, nT)}/$ty"
                             }
                         (tiles.keys - keep).forEach { tiles.remove(it) }
                     }

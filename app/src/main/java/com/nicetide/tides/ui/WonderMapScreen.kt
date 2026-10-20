@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -152,6 +153,7 @@ fun WonderMapScreen(
         mutableFloatStateOf(MapTiles.latToY(lat, zInt).toFloat())
     }
     var scale by remember { mutableFloatStateOf(1f) }
+    var canvasSize by remember { mutableStateOf(IntSize(0, 0)) }
     var selectedId by remember { mutableStateOf<String?>(null) }
 
     fun zoomBy(dz: Int) {
@@ -159,6 +161,11 @@ fun WonderMapScreen(
         if (nz == zInt) return
         val f = if (nz > zInt) 2f else 0.5f
         cx *= f; cy *= f; zInt = nz
+        // re-clamp for the new zoom's viewport height
+        val world = (1 shl zInt).toFloat()
+        val ts = canvasSize.width / 3f * scale
+        val vh = if (ts > 0f) canvasSize.height / ts else world
+        cy = MapTiles.clampViewportCenter(cy, vh / 2f, world)
     }
 
     // one-time framing: stations + the tide pin usually sit in a tight
@@ -201,21 +208,28 @@ fun WonderMapScreen(
             tileTick++
         }
     }
-    // fetch the tiles this viewport needs
-    LaunchedEffect(zInt, (cx * 4).roundToInt(), (cy * 4).roundToInt()) {
-        val viewW = 3.5 / scale
-        val viewH = viewW * 0.75f
+    // fetch the tiles this viewport needs — the same tile-space bounds the
+    // draw loop computes from the real canvas size. The old code guessed a
+    // 4:3 window, so a tall map never fetched its top/bottom rows and the
+    // sea underpaint bled through as blue edges.
+    LaunchedEffect(zInt, canvasSize, (cx * 4).roundToInt(), (cy * 4).roundToInt()) {
+        if (canvasSize.width <= 0 || canvasSize.height <= 0) return@LaunchedEffect
+        val ts = canvasSize.width / 3f * scale
+        val viewW = canvasSize.width / ts
+        val viewH = canvasSize.height / ts
         val x0 = floor(cx - viewW / 2).toInt() - 1
         val x1 = floor(cx + viewW / 2).toInt() + 1
         val y0 = floor(cy - viewH / 2).toInt() - 1
         val y1 = floor(cy + viewH / 2).toInt() + 1
         val maxT = (1 shl zInt) - 1
+        val nT = maxT + 1
         for (tx in x0..x1) for (ty in y0..y1) {
-            if (tx < 0 || ty < 0 || tx > maxT || ty > maxT) continue
-            val k = "osm/$zInt/$tx/$ty"
+            if (ty < 0 || ty > maxT) continue
+            val txw = MapTiles.wrapTile(tx, nT)   // world wraps horizontally
+            val k = "osm/$zInt/$txw/$ty"
             if (!tiles.containsKey(k)) {
                 launch {
-                    tileLoader(MapTiles.osmUrl(zInt, tx, ty), "${zInt}_${tx}_$ty")
+                    tileLoader(MapTiles.osmUrl(zInt, txw, ty), "${zInt}_${txw}_$ty")
                         ?.let {
                             tiles[k] = it
                             tileAge[k] = android.os.SystemClock.uptimeMillis()
@@ -229,8 +243,8 @@ fun WonderMapScreen(
         if (tiles.size > 400) {
             val keep = HashSet<String>()
             for (tx in (x0 - 2)..(x1 + 2)) for (ty in (y0 - 2)..(y1 + 2)) {
-                if (tx < 0 || ty < 0 || tx > maxT || ty > maxT) continue
-                keep += "osm/$zInt/$tx/$ty"
+                if (ty < 0 || ty > maxT) continue
+                keep += "osm/$zInt/${MapTiles.wrapTile(tx, nT)}/$ty"
             }
             (tiles.keys - keep).forEach { tiles.remove(it); tileAge.remove(it) }
         }
@@ -255,39 +269,40 @@ fun WonderMapScreen(
     Column(Modifier.fillMaxSize()
         .padding(horizontal = TideSpace.ScreenEdge, vertical = 8.dp)) {
         // header line
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     "Live stations",
+                    Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
+                // tile usage requires crediting OSM, not just the obs source
                 Text(
-                    when (val s = stations) {
-                        null -> "Finding neighborhood stations…"
-                        else -> {
-                            val live = if (obsLoaded)
-                                visibleStations.size else s.size
-                            if (obsLoaded && !showEmpty && live < s.size)
-                                "$live live of ${s.size} stations near " +
-                                    data.locationName.substringBefore(",")
-                            else "${s.size} personal stations near " +
-                                data.locationName.substringBefore(",")
-                        }
-                    },
+                    "Weather Underground · Map © OSM",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                        .copy(alpha = 0.7f),
                 )
             }
-            // tile usage requires crediting OSM, not just the obs source
             Text(
-                "Weather Underground · Map © OSM",
+                when (val s = stations) {
+                    null -> "Finding neighborhood stations…"
+                    else -> {
+                        val live = if (obsLoaded)
+                            visibleStations.size else s.size
+                        if (obsLoaded && !showEmpty && live < s.size)
+                            "$live live of ${s.size} stations near " +
+                                data.locationName.substringBefore(",")
+                        else "${s.size} personal stations near " +
+                            data.locationName.substringBefore(",")
+                    }
+                },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-                    .copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
@@ -300,6 +315,7 @@ fun WonderMapScreen(
             Canvas(
                 Modifier
                     .fillMaxSize()
+                    .onSizeChanged { canvasSize = it }
                     .semantics {
                         contentDescription = "Live weather station map, " +
                             "${visibleStations.size} stations shown"
@@ -309,7 +325,10 @@ fun WonderMapScreen(
                             // drag detector loses the slop race to transform
                             // and the map feels frozen
                             detectTransformGestures { _, pan, zoom, _ ->
-                                val ts = size.width / 3f / scale
+                                // same px-per-tile as the draw loop —
+                                // dividing by scale instead makes pan
+                                // overshoot the finger when zoomed in
+                                val ts = size.width / 3f * scale
                                 cx -= pan.x / ts
                                 cy -= pan.y / ts
                                 if (zoom != 1f) {
@@ -322,11 +341,17 @@ fun WonderMapScreen(
                                     }
                                     scale = scale.coerceIn(0.6f, 2.4f)
                                 }
+                                // keep the viewport inside the Mercator
+                                // world — vertical voids read as blue bands
+                                val world = (1 shl zInt).toFloat()
+                                val vh = size.height / ts
+                                cy = MapTiles.clampViewportCenter(
+                                    cy, vh / 2f, world)
                             }
                         }
                     .pointerInput(stations, obsMap.size, showEmpty) {
                         detectTapGestures { tap ->
-                            val ts = size.width / 3f / scale
+                            val ts = size.width / 3f * scale
                             val hit = visibleStations.minByOrNull { st ->
                                 val gx = size.width / 2f +
                                     ((MapTiles.lonToX(st.lon, zInt) - cx) * ts).toFloat()
@@ -362,14 +387,15 @@ fun WonderMapScreen(
                 drawRect(Color(0xFF16324A))
 
                 for (tx in x0..x1) for (ty in y0..y1) {
-                    if (tx < 0 || ty < 0 || tx > maxT || ty > maxT) continue
+                    if (ty < 0 || ty > maxT) continue
+                    val txw = MapTiles.wrapTile(tx, maxT + 1)
                     val dl = (w / 2f + (tx - cx) * ts).roundToInt()
                     val dt = (h / 2f + (ty - cy) * ts).roundToInt()
                     val dw = (w / 2f + (tx + 1 - cx) * ts).roundToInt() - dl
                     val dh = (h / 2f + (ty + 1 - cy) * ts).roundToInt() - dt
-                    tiles["osm/$zInt/$tx/$ty"]?.let { bmp ->
+                    tiles["osm/$zInt/$txw/$ty"]?.let { bmp ->
                         @Suppress("UNUSED_EXPRESSION") tileTick
-                        val age = tileAge["osm/$zInt/$tx/$ty"]
+                        val age = tileAge["osm/$zInt/$txw/$ty"]
                             ?.let { android.os.SystemClock.uptimeMillis() - it }
                             ?: Long.MAX_VALUE
                         drawImage(bmp, dstOffset = IntOffset(dl, dt),
