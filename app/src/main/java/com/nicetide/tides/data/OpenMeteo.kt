@@ -27,6 +27,8 @@ data class WeatherHour(
     val visibilityM: Double? = null,
     val swellPeriodS: Double? = null,
     val swellDirDeg: Double? = null,
+    /** WMO weather code for the hour — condition icons in forecast strips. */
+    val code: Int? = null,
 )
 
 /** A nearby grid sample for the map's overlays. `millis` ties the point to
@@ -117,7 +119,8 @@ object OpenMeteo {
                 "apparent_temperature,relative_humidity_2m,pressure_msl" +
                 "&hourly=temperature_2m,wind_speed_10m,wind_direction_10m," +
                 "cloud_cover,uv_index,dew_point_2m,visibility," +
-                "precipitation_probability,relative_humidity_2m" +
+                "precipitation_probability,relative_humidity_2m," +
+                "weather_code" +
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min," +
                 "precipitation_sum,precipitation_probability_max," +
                 "wind_speed_10m_max,uv_index_max" +
@@ -156,7 +159,7 @@ object OpenMeteo {
             val windH = hours(fc, "temperature_2m", "wind_speed_10m",
                 "wind_direction_10m", "cloud_cover", "uv_index",
                 "dew_point_2m", "visibility", "precipitation_probability",
-                "relative_humidity_2m")
+                "relative_humidity_2m", "weather_code")
             val waveH = hours(mr, "wave_height", "sea_surface_temperature",
                 "swell_wave_height", "swell_wave_period", "swell_wave_direction")
             val merged = mutableMapOf<Long, WeatherHour>()
@@ -169,7 +172,8 @@ object OpenMeteo {
                     precipProbPct = v["precipitation_probability"]?.jsonPrimitive?.intOrNull,
                     humidityPct = v["relative_humidity_2m"]?.jsonPrimitive?.intOrNull,
                     dewPointC = v.getDouble("dew_point_2m"),
-                    visibilityM = v.getDouble("visibility"))
+                    visibilityM = v.getDouble("visibility"),
+                    code = v["weather_code"]?.jsonPrimitive?.intOrNull)
             }
             for ((t, v) in waveH) {
                 val prev = merged[t]
