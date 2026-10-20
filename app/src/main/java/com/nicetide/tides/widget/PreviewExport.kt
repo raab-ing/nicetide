@@ -70,7 +70,9 @@ object PreviewExport {
 
         if (data != null) {
             val stale = repo.lastRefreshError != null
-            // dashboard family — one bitmap per template
+            // dashboard family — canonical picker PNG + audit renders at
+            // the sizes launchers actually resize to (4×1 strip, 2×2
+            // square, 2×3 tall)
             for ((_, template) in DASH_WIDGET_CLASSES) {
                 val w = if (template == "week") 1400 else 1100
                 runCatching {
@@ -85,6 +87,45 @@ object PreviewExport {
                         pressureUnit = repo.pressureUnit,
                         config = cfg, now = now, stale = stale))
                 }.getOrNull()?.let { save("widget_preview_$template", it) }
+                for ((label, aw, ah) in listOf(
+                    Triple("strip", 1100, 250),
+                    Triple("sq", 780, 780),
+                    Triple("tall", 560, 860))) {
+                    runCatching {
+                        DashBitmap.render(template, DashBitmap.Ctx(
+                            data = data, weather = weatherFor(template),
+                            extra = fetchDashExtras(
+                                repo, data, template, cfg.fields),
+                            w = aw, h = ah,
+                            units = units, timeFormat = tf, offset = offset,
+                            windUnit = repo.windUnit, tempUnit = repo.tempUnit,
+                            distUnit = repo.distUnit,
+                            pressureUnit = repo.pressureUnit,
+                            config = cfg, now = now, stale = stale))
+                    }.getOrNull()?.let { save("audit_${template}_$label", it) }
+                }
+            }
+            // quiet-state audits — what sparse/empty data actually renders
+            for ((label, tpl, wx, ex) in listOf(
+                arrayOf("quake_empty", "quake", false, true),
+                arrayOf("env_empty", "env", false, true),
+                arrayOf("forecast_empty", "forecast", true, false),
+                arrayOf("rain_empty", "rain", true, false),
+                arrayOf("surf_empty", "surf", true, false))) {
+                val t = tpl as String
+                runCatching {
+                    DashBitmap.render(t, DashBitmap.Ctx(
+                        data = data,
+                        weather = if (wx as Boolean) null else weatherFor(t),
+                        extra = if (ex as Boolean) DashBitmap.Extra()
+                            else fetchDashExtras(repo, data, t, cfg.fields),
+                        w = 1100, h = 550,
+                        units = units, timeFormat = tf, offset = offset,
+                        windUnit = repo.windUnit, tempUnit = repo.tempUnit,
+                        distUnit = repo.distUnit,
+                        pressureUnit = repo.pressureUnit,
+                        config = cfg, now = now, stale = stale))
+                }.getOrNull()?.let { save("audit_$label", it) }
             }
             // stat tiles — one per receiver's default kind
             for (kind in listOf("moon", "sun", "wind", "conditions")) {

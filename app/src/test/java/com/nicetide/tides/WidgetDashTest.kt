@@ -146,4 +146,70 @@ class WidgetDashTest {
         assertEquals("temp", back.chartVar)
         assertEquals(24, back.rangeH)
     }
+
+    // ---------- size-tier classifier ----------
+
+    @Test
+    fun stripTierOnShortBody() {
+        // 4×1 launcher slice: 1100px wide × ~250px body at 2.6 px/dp
+        assertEquals(DashBitmap.Tier.STRIP,
+            DashBitmap.tierOf(1100f, 250f, 2.6f))
+        assertEquals(DashBitmap.Tier.STRIP,
+            DashBitmap.tierOf(500f, 200f, 2.6f))
+    }
+
+    @Test
+    fun wideTierOnLandscape() {
+        assertEquals(DashBitmap.Tier.WIDE,
+            DashBitmap.tierOf(1100f, 460f, 2.6f))
+        assertEquals(DashBitmap.Tier.WIDE,
+            DashBitmap.tierOf(1400f, 460f, 2.6f))
+    }
+
+    @Test
+    fun squareAndTallOnPortraitShapes() {
+        assertEquals(DashBitmap.Tier.SQUARE,
+            DashBitmap.tierOf(700f, 700f, 2.6f))
+        assertEquals(DashBitmap.Tier.TALL,
+            DashBitmap.tierOf(500f, 800f, 2.6f))
+    }
+
+    // ---------- countdown text ----------
+
+    @Test
+    fun countdownTextIsNeverAmbiguousWithClockTime() {
+        assertEquals("4h 25m", DashBitmap.cdText(4 * 3600_000L + 25 * 60_000L))
+        assertEquals("12h 05m",
+            DashBitmap.cdText(12 * 3600_000L + 5 * 60_000L))
+        assertEquals("45m", DashBitmap.cdText(45 * 60_000L))
+        assertEquals("1m", DashBitmap.cdText(30_000L)) // <1min floors at 1m
+    }
+
+    // ---------- cell icons ----------
+
+    @Test
+    fun keyCellsCarryIcons() {
+        val x = ctx(weather = weather())
+        assertEquals("cond", DashBitmap.cellValue("air", x).icon)
+        assertEquals("wind", DashBitmap.cellValue("wind", x).icon)
+        assertEquals("rain", DashBitmap.cellValue("rain", x).icon)
+        assertEquals("moon", DashBitmap.cellValue("moon", x).icon)
+        assertEquals("quake", DashBitmap.cellValue("quake", x).icon)
+        assertEquals("launch", DashBitmap.cellValue("launch", x).icon)
+    }
+
+    @Test
+    fun tideIconFollowsRising() {
+        // no events → rising=false path → tidedn
+        assertEquals("tidedn", DashBitmap.cellValue("tide", ctx()).icon)
+    }
+
+    @Test
+    fun weatherPresetHasNoDuplicateFeelsCell() {
+        val fields = DashBitmap.TEMPLATES.getValue("weather")
+        assertTrue("weather preset dropped the duplicated feels cell",
+            "feels" !in fields)
+        // 'feels' stays a valid custom field — dedupe is a preset choice
+        assertTrue("feels" in WidgetConfig.DASH_FIELDS)
+    }
 }
