@@ -61,6 +61,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -532,8 +533,14 @@ private fun SunCard(
                 }
             }
             if (day?.sunrise != null || day?.sunset != null) {
+                val sunAlt = remember(lat, lon) {
+                    if (lat == null || lon == null) null
+                    else { t: Long ->
+                        com.nicetide.tides.data.SolarMath
+                            .sunAltAz(t, lat, lon).first }
+                }
                 ArcChart(day.sunrise, day.sunset, now, offset,
-                    color = TideTokens.SUN, belowTail = true)
+                    color = TideTokens.SUN, belowTail = true, altAt = sunAlt)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 LabeledTime("Sunrise", day?.sunrise, timeFormat, offset)
@@ -700,8 +707,14 @@ private fun MoonCard(
                 Text("Moon", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
             if (day?.moonrise != null || day?.moonset != null) {
+                val moonAlt = remember(lat, lon) {
+                    if (lat == null || lon == null) null
+                    else { t: Long ->
+                        com.nicetide.tides.data.SolarMath
+                            .moonAltAz(t, lat, lon).first }
+                }
                 ArcChart(day.moonrise, day.moonset, now, offset,
-                    color = TideTokens.MOON, belowTail = true)
+                    color = TideTokens.MOON, belowTail = true, altAt = moonAlt)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     LabeledTime("Moonrise", day.moonrise, timeFormat, offset)
                     LabeledTime("Moonset", day.moonset, timeFormat, offset)
@@ -941,14 +954,18 @@ private fun SolunarActivity(
 }
 
 /**
- * Smooth sinusoid arc plotted on a full 24-hour axis (like the reference) —
- * horizon line with 6 AM / 12 PM / 6 PM labels, the arc between rise and
- * set, a dim below-horizon tail when [belowTail], and a now-dot on the path.
+ * Celestial altitude track plotted on a full 24-hour axis — the real
+ * altitude curve when [altAt] is supplied (sun/moon ephemeris at an
+ * instant), drawn as one continuous wave like the tide chart: a single
+ * linear scale anchored to the horizon, colored above the horizon and
+ * dimmed below when [belowTail]. Falls back to the old stitched-sine arc
+ * when no sampler exists (previews without coordinates).
  */
 @Composable
 internal fun ArcChart(
     rise: Long?, set: Long?, now: Long, offset: ZoneId,
     color: Int, belowTail: Boolean = false,
+    altAt: ((Long) -> Double)? = null,
 ) {
     val lineColor = androidx.compose.ui.graphics.Color(color)
     val tailColor = lineColor.copy(alpha = 0.35f)
@@ -980,41 +997,30 @@ internal fun ArcChart(
         if (!pingOn) ping.snapTo(0f)
     }
     val pv = ping.value
+    // the real altitude track for this day — sampled once per (day, body)
+    val dayMs = 24 * 3600_000L
+    val dayStart = remember(rise, set, now, offset) {
+        // moonrise/moonset skip ~3% of days (and polar suns skip whole
+        // seasons) — anchor the axis to "today" when no event exists so
+        // the altitude track still draws
+        val any = (rise ?: set) ?: now
+        Instant.ofEpochMilli(any).atZone(offset).toLocalDate()
+            .atStartOfDay().atZone(offset).toInstant().toEpochMilli()
+    }
+    val track2 = remember(dayStart, altAt) {
+        if (altAt == null) null
+        else (0..96).map { i ->
+            val t = dayStart + i * dayMs / 96
+            t to altAt(t)
+        }
+    }
     Canvas(Modifier.fillMaxWidth().height(118.dp).padding(top = 6.dp)) {
         val w = size.width; val h = size.height
-        if (rise == null || set == null || w <= 0f || rise == set) return@Canvas
+        if (w <= 0f) return@Canvas
         val horizonY = h * 0.62f
         val labelStrip = 14.dp.toPx()
-
-        // 24h axis — midnight to midnight in station time
-        val dayStart = Instant.ofEpochMilli(rise).atZone(offset).toLocalDate()
-            .atStartOfDay().atZone(offset).toInstant().toEpochMilli()
-        val dayMs = 24 * 3600_000L
         val dayEnd = dayStart + dayMs
         fun x(t: Long) = ((t - dayStart).toFloat() / dayMs) * w
-
-        // shallow tide-chart feel — the above-horizon arc stands ~2/3 of
-        // its zone tall; below the horizon the track dips gently
-        val aboveAmp = (horizonY - 10f) * 0.72f
-        val belowAmp = (h - horizonY - labelStrip) * 0.30f
-        fun ySpan(t: Long, a: Long, b: Long, above: Boolean): Float {
-            val f = sin(PI * (t - a).toDouble() / (b - a)).toFloat()
-            return if (above) horizonY - f * aboveAmp else horizonY + f * belowAmp
-        }
-
-        // ordered spans covering the day — handles moonrise-after-moonset
-        // wraps (moon up across midnight) instead of drawing nothing
-        val spans = ArrayList<Triple<Long, Long, Boolean>>(3)
-        if (rise < set) {
-            spans.add(Triple(dayStart, rise, false))
-            spans.add(Triple(rise, set, true))
-            spans.add(Triple(set, dayEnd, false))
-        } else {
-            spans.add(Triple(dayStart, set, true))
-            spans.add(Triple(set, rise, false))
-            spans.add(Triple(rise, dayEnd, true))
-        }
-        spans.removeAll { it.second - it.first < 60_000L }
 
         // horizon + axis labels
         drawLine(track, Offset(0f, horizonY), Offset(w, horizonY), 1f.dp.toPx())
@@ -1029,7 +1035,103 @@ internal fun ArcChart(
                 lx, horizonY + labelStrip - 2f, axisPaint)
         }
 
-        // below spans draw dim when the tail is enabled
+        fun nowDot(nx: Float, ny: Float) {
+            if (pv > 0f) {
+                val pr = 4.4f.dp.toPx() + pv * 11f.dp.toPx()
+                drawCircle(nowColor.copy(alpha = 0.45f * (1f - pv)), pr,
+                    Offset(nx, ny), style = Stroke(width = 1.6f.dp.toPx()))
+            }
+            drawCircle(androidx.compose.ui.graphics.Color.White, 4.4f.dp.toPx(), Offset(nx, ny))
+            drawCircle(nowColor, 3f.dp.toPx(), Offset(nx, ny))
+        }
+
+        if (track2 != null) {
+            // real altitude — one linear scale anchored at the horizon so
+            // the wave crosses rise/set smoothly (no stitched kinks). The
+            // deeper of the day's extremes picks the scale, so a high-noon
+            // sun really does arc taller than a winter one.
+            val aMax = track2.maxOf { it.second }.coerceAtLeast(3.0)
+            val aMin = track2.minOf { it.second }.coerceAtMost(-3.0)
+            val sy = min((horizonY - 10f) / aMax,
+                (h - horizonY - labelStrip) / (-aMin)).toFloat()
+            fun y(alt: Double) = horizonY - (alt * sy).toFloat()
+            val above = Path(); val below = Path()
+            var penAbove = false; var penBelow = false
+            for (i in 0 until track2.size - 1) {
+                val (t0, a0) = track2[i]; val (t1, a1) = track2[i + 1]
+                val x0 = x(t0); val x1 = x(t1)
+                if ((a0 >= 0.0) == (a1 >= 0.0)) {
+                    val p = if (a0 >= 0.0) above else below
+                    if (a0 >= 0.0) { if (!penAbove) { p.moveTo(x0, y(a0)); penAbove = true }; penBelow = false }
+                    else { if (!penBelow) { p.moveTo(x0, y(a0)); penBelow = true }; penAbove = false }
+                    p.lineTo(x1, y(a1))
+                } else {
+                    // crossing — split the segment exactly at the horizon
+                    val f = (a0 / (a0 - a1)).toFloat()
+                    val cxp = x0 + (x1 - x0) * f
+                    if (a0 >= 0.0) {
+                        if (!penAbove) above.moveTo(x0, y(a0))
+                        above.lineTo(cxp, horizonY)
+                        below.moveTo(cxp, horizonY); below.lineTo(x1, y(a1))
+                        penAbove = false; penBelow = true
+                    } else {
+                        if (!penBelow) below.moveTo(x0, y(a0))
+                        below.lineTo(cxp, horizonY)
+                        above.moveTo(cxp, horizonY); above.lineTo(x1, y(a1))
+                        penBelow = false; penAbove = true
+                    }
+                }
+            }
+            val aStyle = Stroke(width = 2.5f.dp.toPx())
+            val bStyle = Stroke(width = 2f.dp.toPx())
+            if (rv >= 1f) {
+                drawPath(above, lineColor, style = aStyle)
+                if (belowTail) drawPath(below, tailColor, style = bStyle)
+            } else {
+                val pm = androidx.compose.ui.graphics.PathMeasure()
+                for ((p, c, st) in listOf(Triple(above, lineColor, aStyle),
+                    Triple(below, tailColor, bStyle))) {
+                    if (p === below && !belowTail) continue
+                    // forceClosed must stay false — a closed measure appends
+                    // a closing chord to the trimmed segment
+                    pm.setPath(p, false)
+                    val seg = Path()
+                    pm.getSegment(0f, pm.length * rv, seg, true)
+                    drawPath(seg, c, style = st)
+                }
+            }
+            rise?.let { drawCircle(lineColor, 3f.dp.toPx(),
+                Offset(x(it), horizonY)) }
+            set?.let { drawCircle(lineColor, 3f.dp.toPx(),
+                Offset(x(it), horizonY)) }
+            val nowAlt = if (now in dayStart until dayEnd) altAt?.invoke(now) else null
+            if (nowAlt != null && (nowAlt >= 0.0 || belowTail))
+                nowDot(x(now), y(nowAlt))
+            return@Canvas
+        }
+
+        // fallback — stitched half-sines when no ephemeris is available;
+        // needs both events
+        val rise2 = rise ?: return@Canvas
+        val set2 = set ?: return@Canvas
+        if (rise2 == set2) return@Canvas
+        val aboveAmp = (horizonY - 10f) * 0.72f
+        val belowAmp = (h - horizonY - labelStrip) * 0.30f
+        fun ySpan(t: Long, a: Long, b: Long, above: Boolean): Float {
+            val f = sin(PI * (t - a).toDouble() / (b - a)).toFloat()
+            return if (above) horizonY - f * aboveAmp else horizonY + f * belowAmp
+        }
+        val spans = ArrayList<Triple<Long, Long, Boolean>>(3)
+        if (rise2 < set2) {
+            spans.add(Triple(dayStart, rise2, false))
+            spans.add(Triple(rise2, set2, true))
+            spans.add(Triple(set2, dayEnd, false))
+        } else {
+            spans.add(Triple(dayStart, set2, true))
+            spans.add(Triple(set2, rise2, false))
+            spans.add(Triple(rise2, dayEnd, true))
+        }
+        spans.removeAll { it.second - it.first < 60_000L }
         for ((a, b, above) in spans) {
             if (!above && !belowTail) continue
             val p = Path()
@@ -1045,31 +1147,17 @@ internal fun ArcChart(
             if (rv >= 1f) drawPath(p, c, style = style)
             else {
                 val pm = androidx.compose.ui.graphics.PathMeasure()
-                // forceClosed must stay false — a closed measure appends a
-                // closing chord (arc end → start) to the trimmed segment
                 pm.setPath(p, false)
                 val seg = Path()
                 pm.getSegment(0f, pm.length * rv, seg, true)
                 drawPath(seg, c, style = style)
             }
         }
-
-        // rise/set dots on the horizon + now dot riding the curve, whatever
-        // side of the horizon it's on — with a soft radar ping
-        drawCircle(lineColor, 3f.dp.toPx(), Offset(x(rise), horizonY))
-        drawCircle(lineColor, 3f.dp.toPx(), Offset(x(set), horizonY))
+        drawCircle(lineColor, 3f.dp.toPx(), Offset(x(rise2), horizonY))
+        drawCircle(lineColor, 3f.dp.toPx(), Offset(x(set2), horizonY))
         val span = spans.firstOrNull { now in it.first..it.second }
-        if (span != null && (span.third || belowTail)) {
-            val nx = x(now)
-            val ny = ySpan(now, span.first, span.second, span.third)
-            if (pv > 0f) {
-                val pr = 4.4f.dp.toPx() + pv * 11f.dp.toPx()
-                drawCircle(nowColor.copy(alpha = 0.45f * (1f - pv)), pr,
-                    Offset(nx, ny), style = Stroke(width = 1.6f.dp.toPx()))
-            }
-            drawCircle(androidx.compose.ui.graphics.Color.White, 4.4f.dp.toPx(), Offset(nx, ny))
-            drawCircle(nowColor, 3f.dp.toPx(), Offset(nx, ny))
-        }
+        if (span != null && (span.third || belowTail))
+            nowDot(x(now), ySpan(now, span.first, span.second, span.third))
     }
 }
 

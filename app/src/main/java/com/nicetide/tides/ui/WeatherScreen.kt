@@ -871,6 +871,7 @@ private fun WeatherMap(
     var cy by remember(lat, lon, focusLat, focusLon) {
         mutableFloatStateOf(MapTiles.latToY(focusLat ?: lat, zInt).toFloat()) }
     var scale by remember { mutableFloatStateOf(1f) }
+    var canvasSize by remember { mutableStateOf(IntSize(0, 0)) }
     var filterOpen by remember { mutableStateOf(false) }
 
     fun zoomBy(dz: Int) {
@@ -878,6 +879,11 @@ private fun WeatherMap(
         if (nz == zInt) return
         val f = if (nz > zInt) 2f else 0.5f
         cx *= f; cy *= f; zInt = nz
+        // re-clamp for the new zoom's viewport height
+        val world = (1 shl zInt).toFloat()
+        val ts = canvasSize.width / 3f * scale
+        val vh = if (ts > 0f) canvasSize.height / ts else world
+        cy = MapTiles.clampViewportCenter(cy, vh / 2f, world)
     }
 
     val tiles = remember { mutableStateMapOf<String, ImageBitmap>() }
@@ -942,6 +948,7 @@ private fun WeatherMap(
                 Canvas(
                     Modifier
                         .fillMaxSize()
+                        .onSizeChanged { canvasSize = it }
                         .semantics {
                             contentDescription = "Forecast map" +
                                 if (layers.isNotEmpty())
@@ -953,7 +960,10 @@ private fun WeatherMap(
                             // drag detector loses the slop race to transform
                             // and the map feels frozen
                             detectTransformGestures { _, pan, zoom, _ ->
-                                val ts = size.width / 3f / scale
+                                // px-per-tile must match the draw loop
+                                // (w/3 * scale) or pans overshoot the
+                                // finger when scale != 1
+                                val ts = size.width / 3f * scale
                                 cx -= pan.x / ts
                                 cy -= pan.y / ts
                                 if (zoom != 1f) {
@@ -968,6 +978,12 @@ private fun WeatherMap(
                                     }
                                     scale = scale.coerceIn(0.6f, 2.4f)
                                 }
+                                // keep the viewport inside the Mercator
+                                // world — vertical voids read as blue bands
+                                val world = (1 shl zInt).toFloat()
+                                val vh = size.height / ts
+                                cy = MapTiles.clampViewportCenter(
+                                    cy, vh / 2f, world)
                             }
                         }
                         .pointerInput(showQuakes, quakes) {
@@ -999,28 +1015,29 @@ private fun WeatherMap(
                     val maxT = (1 shl zInt) - 1
 
                     // sea fallback under missing tiles
-                    drawRect(Color(0xFF1B4264))
+                    drawRect(Color(0xFF16324A))
 
                     for (tx in x0..x1) for (ty in y0..y1) {
-                        if (tx < 0 || ty < 0 || tx > maxT || ty > maxT) continue
+                        if (ty < 0 || ty > maxT) continue
+                        val txw = MapTiles.wrapTile(tx, maxT + 1)
                         val dl = (w / 2f + (tx - cx) * ts).roundToInt()
                         val dt = (h / 2f + (ty - cy) * ts).roundToInt()
                         val dw = (w / 2f + (tx + 1 - cx) * ts).roundToInt() - dl
                         val dh = (h / 2f + (ty + 1 - cy) * ts).roundToInt() - dt
                         val dstOff = IntOffset(dl, dt)
                         val dstSz = IntSize(dw, dh)
-                        tiles["osm/$zInt/$tx/$ty"]?.let { bmp ->
+                        tiles["osm/$zInt/$txw/$ty"]?.let { bmp ->
                             // read the tick so mid-fade tiles keep redrawing;
                             // alpha climbs 0→1 over TideMotion.MORPH ms
                             @Suppress("UNUSED_EXPRESSION") tileTick
-                            val age = tileAge["osm/$zInt/$tx/$ty"]
+                            val age = tileAge["osm/$zInt/$txw/$ty"]
                                 ?.let { android.os.SystemClock.uptimeMillis() - it }
                                 ?: Long.MAX_VALUE
                             drawImage(bmp, dstOffset = dstOff, dstSize = dstSz,
                                 alpha = (age / TideMotion.MORPH.toFloat()).coerceIn(0f, 1f))
                         }
                         if (showRadar) {
-                            tiles["rad/$radBucket/$zInt/$tx/$ty"]?.let {
+                            tiles["rad/$radBucket/$zInt/$txw/$ty"]?.let {
                                 drawImage(it, dstOffset = dstOff, dstSize = dstSz, alpha = 0.5f)
                             }
                         }
@@ -1360,21 +1377,31 @@ private fun WeatherMap(
                 }
             }
 
-            // fetch the tiles this viewport needs
-            LaunchedEffect(zInt, (cx * 4).roundToInt(), (cy * 4).roundToInt(), showRadar) {
-                val viewW = 3.5 / scale   // tiles across the ~1.45:1 card
-                val viewH = viewW / 1.45f
+            // fetch the tiles this viewport needs — same bounds the draw
+            // loop derives from the real canvas. The old code guessed a
+            // ~1.45:1 card, so the fullscreen dialog and the expanded card
+            // never fetched their top/bottom rows and the sea underpaint
+            // bled through as blue edges.
+            LaunchedEffect(zInt, canvasSize,
+                (cx * 4).roundToInt(), (cy * 4).roundToInt(), showRadar) {
+                if (canvasSize.width <= 0 || canvasSize.height <= 0)
+                    return@LaunchedEffect
+                val ts = canvasSize.width / 3f * scale
+                val viewW = canvasSize.width / ts
+                val viewH = canvasSize.height / ts
                 val x0 = floor(cx - viewW / 2).toInt() - 1
                 val x1 = floor(cx + viewW / 2).toInt() + 1
                 val y0 = floor(cy - viewH / 2).toInt() - 1
                 val y1 = floor(cy + viewH / 2).toInt() + 1
                 val maxT = (1 shl zInt) - 1
+                val nT = maxT + 1
                 for (tx in x0..x1) for (ty in y0..y1) {
-                    if (tx < 0 || ty < 0 || tx > maxT || ty > maxT) continue
-                    val k = "osm/$zInt/$tx/$ty"
+                    if (ty < 0 || ty > maxT) continue
+                    val txw = MapTiles.wrapTile(tx, nT)   // world wraps horizontally
+                    val k = "osm/$zInt/$txw/$ty"
                     if (!tiles.containsKey(k)) {
                         launch {
-                            tileLoader(MapTiles.osmUrl(zInt, tx, ty), "${zInt}_${tx}_$ty")
+                            tileLoader(MapTiles.osmUrl(zInt, txw, ty), "${zInt}_${txw}_$ty")
                                 ?.let {
                                     tiles[k] = it
                                     tileAge[k] = android.os.SystemClock.uptimeMillis()
@@ -1382,15 +1409,15 @@ private fun WeatherMap(
                         }
                     }
                     if (showRadar) {
-                        val rk = "rad/$radBucket/$zInt/$tx/$ty"
+                        val rk = "rad/$radBucket/$zInt/$txw/$ty"
                         val path = radarPath
                         if (path != null && !tiles.containsKey(rk)) {
                             val url = if (path.first == "nexrad")
-                                MapTiles.nexradUrl(zInt, tx, ty)
+                                MapTiles.nexradUrl(zInt, txw, ty)
                             else MapTiles.radarUrl(path.first, path.second,
-                                zInt, tx, ty)
+                                zInt, txw, ty)
                             launch {
-                                tileLoader(url, "rad_${radBucket}_${zInt}_${tx}_$ty")
+                                tileLoader(url, "rad_${radBucket}_${zInt}_${txw}_$ty")
                                     ?.let { tiles[rk] = it }
                             }
                         }
@@ -1402,9 +1429,10 @@ private fun WeatherMap(
                 if (tiles.size > 400) {
                     val keep = HashSet<String>()
                     for (tx in (x0 - 2)..(x1 + 2)) for (ty in (y0 - 2)..(y1 + 2)) {
-                        if (tx < 0 || ty < 0 || tx > maxT || ty > maxT) continue
-                        keep += "osm/$zInt/$tx/$ty"
-                        keep += "rad/$radBucket/$zInt/$tx/$ty"
+                        if (ty < 0 || ty > maxT) continue
+                        val txw = MapTiles.wrapTile(tx, nT)
+                        keep += "osm/$zInt/$txw/$ty"
+                        keep += "rad/$radBucket/$zInt/$txw/$ty"
                     }
                     (tiles.keys - keep).forEach {
                         tiles.remove(it); tileAge.remove(it) }
@@ -1887,6 +1915,16 @@ private fun StatGrid(report: WeatherReport?, units: String,
     if (!editing) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (rowKeys in visibleKeys.chunked(2)) {
+                // a lone last tile takes the whole row — a half-width
+                // tile beside dead space reads as an accident
+                if (rowKeys.size == 1) {
+                    byKey[rowKeys[0]]?.content?.invoke(
+                        Modifier.fillMaxWidth().onSizeChanged {
+                            if (it.height > tileHPx)
+                                tileHPx = it.height.toFloat()
+                        })
+                    continue
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (k in rowKeys) Box(Modifier.weight(1f)) {
                         byKey[k]?.content?.invoke(
@@ -1895,7 +1933,6 @@ private fun StatGrid(report: WeatherReport?, units: String,
                                     tileHPx = it.height.toFloat()
                             })
                     }
-                    if (rowKeys.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }

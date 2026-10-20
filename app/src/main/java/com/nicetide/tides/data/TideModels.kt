@@ -5,15 +5,15 @@ import kotlinx.serialization.Serializable
 enum class TideType { HIGH, LOW }
 
 /** Daily moon phase as published by tide-forecast.com's 30-day table. */
-enum class MoonPhase(val displayName: String) {
-    NEW_MOON("New Moon"),
-    WAXING_CRESCENT("Waxing Crescent"),
-    FIRST_QUARTER("First Quarter"),
-    WAXING_GIBBOUS("Waxing Gibbous"),
-    FULL_MOON("Full Moon"),
-    WANING_GIBBOUS("Waning Gibbous"),
-    LAST_QUARTER("Last Quarter"),
-    WANING_CRESCENT("Waning Crescent"),
+enum class MoonPhase(val displayName: String, val shortName: String) {
+    NEW_MOON("New Moon", "New Moon"),
+    WAXING_CRESCENT("Waxing Crescent", "Crescent"),
+    FIRST_QUARTER("First Quarter", "1st Quarter"),
+    WAXING_GIBBOUS("Waxing Gibbous", "Gibbous"),
+    FULL_MOON("Full Moon", "Full Moon"),
+    WANING_GIBBOUS("Waning Gibbous", "Gibbous"),
+    LAST_QUARTER("Last Quarter", "3rd Quarter"),
+    WANING_CRESCENT("Waning Crescent", "Crescent"),
     ;
 
     companion object {
