@@ -651,9 +651,17 @@ private fun DayPage(
             Spacer(Modifier.height(18.dp))
             GlassCard {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    val sunAlt = remember(data.latitude, data.longitude) {
+                        val la = data.latitude; val lo = data.longitude
+                        if (la == null || lo == null) null
+                        else { t: Long ->
+                            com.nicetide.tides.data.SolarMath
+                                .sunAltAz(t, la, lo).first }
+                    }
                     ArcChart(day?.sunrise, day?.sunset,
                         if (isToday) now else -1L, offset,
-                        color = TideTokens.SUN, belowTail = true)
+                        color = TideTokens.SUN, belowTail = true,
+                        altAt = sunAlt)
                     Spacer(Modifier.height(4.dp))
                     Row(Modifier.fillMaxWidth()) {
                         CelestialCell("sunrise", day?.sunrise, offset,
@@ -846,7 +854,7 @@ private fun GlanceRow(
                             day.moonIllumination, size = 28.dp) },
                     value = day.moonIllumination?.let {
                         "${(it * 100).roundToInt()}%" } ?: "—",
-                    label = day.moonPhase?.displayName ?: "Moon")
+                    label = day.moonPhase?.shortName ?: "Moon")
             }
             range?.let {
                 GlanceCell(

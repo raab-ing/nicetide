@@ -36,6 +36,20 @@ object MapTiles {
         return atan(0.5 * (exp(n) - exp(-n))) * 180.0 / PI
     }
 
+    /** Tile index wrapped into [0, n) — the world repeats horizontally. */
+    fun wrapTile(t: Int, n: Int): Int = ((t % n) + n) % n
+
+    /**
+     * Keep a viewport's center coordinate inside the world on the axis the
+     * viewport doesn't span — scrolling past the Mercator edge shows the
+     * sea underpaint as void. When the view is taller than the world
+     * (zoomed far out) the center locks to the world midpoint instead.
+     * [halfSpan] is the viewport's half-extent in tiles on this axis.
+     */
+    fun clampViewportCenter(c: Float, halfSpan: Float, world: Float): Float =
+        if (halfSpan * 2f >= world) world / 2f
+        else c.coerceIn(halfSpan, world - halfSpan)
+
     /**
      * Fetches a 256px tile, disk-cached under [cacheDir]/tiles/. Returns null
      * on any failure — the map renders missing tiles as empty sea.

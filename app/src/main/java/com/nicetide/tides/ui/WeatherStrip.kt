@@ -55,6 +55,13 @@ fun WeatherStrip(
     }
     if (periods.isEmpty()) return
 
+    // uniform row structure — a cell without swell still renders its slot
+    // ("—"), so every card in the strip is the same height and the row
+    // doesn't reflow as taller cards scroll in
+    val showSummary = periods.any { it.summary.isNotBlank() }
+    val showWind = periods.any { it.windSpeedKmh != null }
+    val showSwell = periods.any { (it.swellHeightM ?: 0.0) > 0.0 }
+
     val hourFmt = if (timeFormat == "24")
         DateTimeFormatter.ofPattern("HH:mm", Locale.US)
     else DateTimeFormatter.ofPattern("h a", Locale.US)
@@ -64,13 +71,15 @@ fun WeatherStrip(
         horizontalArrangement = Arrangement.spacedBy(8.dp * scale),
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
-        items(periods) { p -> WeatherCell(p, hourFmt, offset, units, windUnit, scale) }
+        items(periods) { p -> WeatherCell(p, hourFmt, offset, units, windUnit,
+            scale, showSummary, showWind, showSwell) }
     }
 }
 
 @Composable
 private fun WeatherCell(p: WeatherPeriod, hourFmt: DateTimeFormatter, offset: ZoneId,
-    units: String, windUnit: String, scale: Float) {
+    units: String, windUnit: String, scale: Float,
+    showSummary: Boolean, showWind: Boolean, showSwell: Boolean) {
     val sub = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
     // scale the density, not the widgets — every dp and sp inside grows
@@ -96,36 +105,40 @@ private fun WeatherCell(p: WeatherPeriod, hourFmt: DateTimeFormatter, offset: Zo
                 style = MaterialTheme.typography.labelMedium,
                 color = dim,
             )
-            if (p.summary.isNotBlank()) {
+            if (showSummary) {
                 Text(
-                    weatherLabel(p.summary),
+                    if (p.summary.isNotBlank()) weatherLabel(p.summary) else "—",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
+                    color = if (p.summary.isNotBlank())
+                        MaterialTheme.colorScheme.onSurface else dim,
                     maxLines = 1,
                 )
             }
-            if (p.windSpeedKmh != null) {
+            if (showWind) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // source angle is "from" (meteorological) — show "to" instead
-                    Icon(
+                    if (p.windAngleDeg != null) Icon(
                         Icons.Outlined.ArrowUpward,
                         contentDescription = null,
                         tint = sub,
                         modifier = Modifier.size(15.dp)
-                            .rotate((p.windAngleDeg ?: 0.0).toFloat() + 180f),
+                            .rotate(p.windAngleDeg.toFloat() + 180f),
                     )
                     Text(
-                        windText(p.windSpeedKmh, units, windUnit) +
-                            (p.windAngleDeg?.let { " ${Format.compass16(it)}" }
-                                ?: ""),
+                        p.windSpeedKmh?.let {
+                            windText(it, units, windUnit) +
+                                (p.windAngleDeg?.let { d ->
+                                    " ${Format.compass16(d)}" } ?: "")
+                        } ?: "—",
                         style = MaterialTheme.typography.labelMedium,
                         color = sub,
                     )
                 }
             }
-            if ((p.swellHeightM ?: 0.0) > 0.0) {
+            if (showSwell) {
                 Text(
-                    swellText(p, units),
+                    if ((p.swellHeightM ?: 0.0) > 0.0) swellText(p, units) else "—",
                     style = MaterialTheme.typography.labelMedium,
                     color = dim,
                     maxLines = 1,
