@@ -120,7 +120,10 @@ object TideLiveUpdate {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setCategory(Notification.CATEGORY_STATUS)
+            // STOPWATCH not STATUS — the tracker counts down to the next
+            // extremum like a countdown timer; STATUS/EVENT aren't among
+            // the Now Bar's recognized scenarios on One UI, STOPWATCH is
+            .setCategory(Notification.CATEGORY_STOPWATCH)
             .setShowWhen(true)
             .setWhen(next.epochMillis)
             .setUsesChronometer(true)
