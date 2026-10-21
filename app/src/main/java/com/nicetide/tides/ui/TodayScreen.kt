@@ -47,7 +47,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -310,14 +312,22 @@ fun TodayScreen(
         // is computed once over the whole series instead of per page
         val sharedRange = remember(data.allEvents) {
             TideMath.heightRange(data.allEvents) }
+        // the glance row and details sheet float ON the water — the curve
+        // runs full-bleed to the window's bottom edge. Reserve their
+        // measured height so curve geometry stays clear of the overlay.
+        var overlayH by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableIntStateOf(0) }
+        val overlayReserve = with(LocalDensity.current) { overlayH.toDp() }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         androidx.compose.runtime.key(data.locationSlug) {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
             ) { page ->
                 DayPage(page, data, units, timeFormat, offset, now, today,
                     chartFill, chartLabels, chartMarkers, chartNowline,
                     chartNight, onNightToggle, sharedRange,
+                    bottomReserve = overlayReserve,
                     outlookLine = report?.let { r ->
                         com.nicetide.tides.data.Insights.outlook(
                             r, now, offset, timeFormat, units, windUnit) })
@@ -325,6 +335,8 @@ fun TodayScreen(
         }
 
         // ---- glance line: sun + moon + range at a glance, Details expands ----
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .onSizeChanged { overlayH = it.height }) {
         GlanceRow(day, dayRange, offset, timeFormat, units, detailsOpen,
             onToggle = {
                 detailsOpen = !detailsOpen
@@ -345,6 +357,8 @@ fun TodayScreen(
                     motionSpec(androidx.compose.animation.core.tween(TideMotion.SNAPPY))),
         ) {
             DayDetails(day, offset, timeFormat, units)
+        }
+        }
         }
     }
 }
@@ -369,6 +383,9 @@ private fun DayPage(
     onNightToggle: (() -> Unit)? = null,
     sharedRange: Pair<Double, Double>? = null,
     outlookLine: String? = null,
+    /** canvas bottom space reserved for overlay UI (glance row/details):
+     *  the water runs beneath it to the window's edge. */
+    bottomReserve: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val day = data.days.getOrNull(page)
     val date = day?.let { LocalDate.parse(it.date) } ?: today
@@ -587,6 +604,7 @@ private fun DayPage(
                 showNow = chartNowline,
                 showNight = chartNight,
                 rangeOverride = sharedRange,
+                bottomReserve = bottomReserve,
             )
             // night-band switch lives on the water it controls — a quiet
             // moon glyph, top-right, lit accent while shading is on
