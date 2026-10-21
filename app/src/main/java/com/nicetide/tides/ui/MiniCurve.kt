@@ -446,6 +446,10 @@ fun MiniCurve(
             val dotC = if (high) markerHigh else markerLow
             drawCircle(dotC.copy(alpha = labelA), dotR, Offset(ex, ey))
             if (labelDensity == "hidden") continue
+            // the pin card already states this extremum's facts — drawing
+            // the static stack too doubles the same information
+            if (pinned?.let { it.epochMillis == e.epochMillis &&
+                    it.heightMeters == e.heightMeters } == true) continue
             val timeStr = Instant.ofEpochMilli(e.epochMillis).atZone(offset)
                 .format(eventFmt).lowercase(Locale.US)
             val hStr = Format.height(e.heightMeters, units)
@@ -455,7 +459,9 @@ fun MiniCurve(
             val tw = if (labelDensity == "compact") hp.measureText(hStr)
                 else maxOf(tp.measureText(timeStr), hp.measureText(hStr))
             // a high's stack rises above the dot — if it would reach the
-            // reserved top-right corner, clamp the center left of it
+            // reserved top-right corner, don't drag it hundreds of px left
+            // (the label orbits its dot); flip it under the dot instead,
+            // the same stack order a low uses
             val resW = topEndReserve.width.toPx()
             val resH = topEndReserve.height.toPx()
             val stackTop = when {
@@ -464,7 +470,9 @@ fun MiniCurve(
                     hp.ascent() - tp.descent() - lineGap + tp.ascent()
                 else -> ey - dotR - dotGap - hp.descent() + hp.ascent()
             }
-            val rightCap = if (resW > 0f && stackTop < resH)
+            val flipBelow = high && resW > 0f && stackTop < resH &&
+                ex + tw / 2 > w - resW - edgePad
+            val rightCap = if (!flipBelow && resW > 0f && stackTop < resH)
                 w - resW - tw / 2 - edgePad else w - tw / 2 - edgePad
             val lx = ex.coerceIn(tw / 2 + edgePad, rightCap)
             fun track(str: String, p: android.graphics.Paint, cx: Float,
@@ -473,7 +481,7 @@ fun MiniCurve(
                 labelRects += android.graphics.RectF(cx - half,
                     baseline + p.ascent(), cx + half, baseline + p.descent())
             }
-            if (high) {
+            if (high && !flipBelow) {
                 // block above the dot: height line sits just over the dot,
                 // time line a full line-height above it
                 val hBase = ey - dotR - dotGap - hp.descent()
