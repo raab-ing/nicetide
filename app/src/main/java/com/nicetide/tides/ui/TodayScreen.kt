@@ -462,14 +462,19 @@ private fun DayPage(
                         .size(if (compact) 22.dp else 30.dp),
                 )
             }
-            // state + when — "Rising · high tide in 2 hr 14 min"
+            // state + the mark it's headed for, one sentence:
+            // "Falling · Low 6.36 ft at 4:43 am — in 2 hr 13 min"
             next?.let {
+                val cdMin = TideMath.countdownTo(it, now) / 60_000
+                val cdStr = if (cdMin >= 60)
+                    "${cdMin / 60} hr ${cdMin % 60} min" else "$cdMin min"
                 Text(
                     (if (rising) "Rising" else "Falling") + "  ·  " +
-                        (if (it.type == TideType.HIGH) "High" else "Low") +
-                        " tide in " +
-                        TideMath.formatCountdown(TideMath.countdownTo(it, now))
-                            .replace("h ", " hr, ").replace("m", " min"),
+                        (if (it.type == TideType.HIGH) "High" else "Low") + " " +
+                        Format.heightWithUnit(it.heightMeters, units) + " at " +
+                        Format.time(it.epochMillis, offset, timeFormat)
+                            .lowercase(java.util.Locale.US) +
+                        "  —  in $cdStr",
                     style = if (compact)
                         MaterialTheme.typography.titleSmall.copy(
                             fontFeatureSettings = "tnum")
@@ -478,15 +483,6 @@ private fun DayPage(
                         fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
-                )
-                // the mark it's headed for — height at the event's clock time
-                Text(
-                    Format.heightWithUnit(it.heightMeters, units) + " at " +
-                        Format.time(it.epochMillis, offset, timeFormat)
-                            .lowercase(java.util.Locale.US),
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                 )
             }
             // NOAA gauge reading — a measured level beside the prediction.
@@ -605,6 +601,9 @@ private fun DayPage(
                 showNight = chartNight,
                 rangeOverride = sharedRange,
                 bottomReserve = bottomReserve,
+                topEndReserve = if (onNightToggle != null)
+                    androidx.compose.ui.unit.DpSize(64.dp, 52.dp)
+                else androidx.compose.ui.unit.DpSize.Zero,
             )
             // night-band switch lives on the water it controls — a quiet
             // moon glyph, top-right, lit accent while shading is on
@@ -853,26 +852,66 @@ private fun GlanceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f)) {
+            // expanded details already own the celestial facts — fold the
+            // duplicated cells away (each keeps its row weight so the row's
+            // even spread survives) and let Range + the chevron carry it
             if (day != null) {
-                GlanceCell(
-                    glyph = { CelestialGlyph("sunrise", null, null, size = 28.dp) },
-                    value = day.sunrise?.let {
-                        Format.time(it, offset, timeFormat)
-                            .lowercase(java.util.Locale.US) } ?: "—",
-                    label = "Sunrise")
-                GlanceCell(
-                    glyph = { CelestialGlyph("sunset", null, null, size = 28.dp) },
-                    value = day.sunset?.let {
-                        Format.time(it, offset, timeFormat)
-                            .lowercase(java.util.Locale.US) } ?: "—",
-                    label = "Sunset")
-                GlanceCell(
-                    glyph = {
-                        CelestialGlyph("moon", day.moonPhase,
-                            day.moonIllumination, size = 28.dp) },
-                    value = day.moonIllumination?.let {
-                        "${(it * 100).roundToInt()}%" } ?: "—",
-                    label = day.moonPhase?.shortName ?: "Moon")
+                val fold = Modifier.weight(1f)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !open, modifier = fold,
+                    enter = androidx.compose.animation.expandHorizontally(
+                        motionSpec(androidx.compose.animation.core.tween(
+                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
+                    exit = androidx.compose.animation.shrinkHorizontally(
+                        motionSpec(androidx.compose.animation.core.tween(
+                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
+                ) {
+                    Row {
+                    GlanceCell(
+                        glyph = { CelestialGlyph("sunrise", null, null, size = 28.dp) },
+                        value = day.sunrise?.let {
+                            Format.time(it, offset, timeFormat)
+                                .lowercase(java.util.Locale.US) } ?: "—",
+                        label = "Sunrise")
+                    }
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !open, modifier = fold,
+                    enter = androidx.compose.animation.expandHorizontally(
+                        motionSpec(androidx.compose.animation.core.tween(
+                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
+                    exit = androidx.compose.animation.shrinkHorizontally(
+                        motionSpec(androidx.compose.animation.core.tween(
+                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
+                ) {
+                    Row {
+                    GlanceCell(
+                        glyph = { CelestialGlyph("sunset", null, null, size = 28.dp) },
+                        value = day.sunset?.let {
+                            Format.time(it, offset, timeFormat)
+                                .lowercase(java.util.Locale.US) } ?: "—",
+                        label = "Sunset")
+                    }
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !open, modifier = fold,
+                    enter = androidx.compose.animation.expandHorizontally(
+                        motionSpec(androidx.compose.animation.core.tween(
+                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
+                    exit = androidx.compose.animation.shrinkHorizontally(
+                        motionSpec(androidx.compose.animation.core.tween(
+                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
+                ) {
+                    Row {
+                    GlanceCell(
+                        glyph = {
+                            CelestialGlyph("moon", day.moonPhase,
+                                day.moonIllumination, size = 28.dp) },
+                        value = day.moonIllumination?.let {
+                            "${(it * 100).roundToInt()}%" } ?: "—",
+                        label = day.moonPhase?.shortName ?: "Moon")
+                    }
+                }
             }
             range?.let {
                 GlanceCell(
@@ -1330,8 +1369,8 @@ private fun conditionsLine(
         waterTempC?.let { add("Sea$nbsp${Format.temp(it, units, tempUnit)}") }
         if ((p.swellHeightM ?: 0.0) > 0) {
             val h = if (units == "ft")
-                "${((p.swellHeightM ?: 0.0) * 3.28084).roundToInt()} ft"
-            else "%.1f m".format(p.swellHeightM ?: 0.0)
+                "${((p.swellHeightM ?: 0.0) * 3.28084).roundToInt()}${nbsp}ft"
+            else "%.1f${nbsp}m".format(p.swellHeightM ?: 0.0)
             val per = if (p.swellPeriodS > 0)
                 "$nbsp·$nbsp${p.swellPeriodS.roundToInt()}$nbsp s" else ""
             add("Swell$nbsp$h$per")
