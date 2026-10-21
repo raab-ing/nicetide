@@ -5,38 +5,39 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowSplashScreenBackground">#0A1622</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_art</item>
     </style>
 
     <!-- Per-theme launch splash. The system draws the splash from the theme of
          the launching component, so each launcher alias carries the style that
-         matches its icon — the loading screen follows the chosen palette. -->
+         matches its icon — the loading screen follows the chosen palette. The
+         icon itself is the same artwork for every theme. -->
     <style name="Theme.NiceTide.Abyss" parent="Theme.NiceTide">
         <item name="android:windowSplashScreenBackground">#000000</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_abyss</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_art</item>
     </style>
     <style name="Theme.NiceTide.Arctic" parent="Theme.NiceTide">
         <item name="android:windowSplashScreenBackground">#F2F8FC</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_arctic</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_art</item>
     </style>
     <style name="Theme.NiceTide.SeaGlass" parent="Theme.NiceTide">
         <item name="android:windowSplashScreenBackground">#EFF7F4</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_seaglass</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_art</item>
     </style>
     <style name="Theme.NiceTide.Sunset" parent="Theme.NiceTide">
         <item name="android:windowSplashScreenBackground">#1E0C14</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_sunset</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_art</item>
     </style>
     <style name="Theme.NiceTide.Pacific" parent="Theme.NiceTide">
         <item name="android:windowSplashScreenBackground">#03161E</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_pacific</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_art</item>
     </style>
     <style name="Theme.NiceTide.Aurora" parent="Theme.NiceTide">
         <item name="android:windowSplashScreenBackground">#110B26</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_aurora</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_art</item>
     </style>
     <style name="Theme.NiceTide.Minimal" parent="Theme.NiceTide">
         <item name="android:windowSplashScreenBackground">#FAFBFC</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_minimal</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_art</item>
     </style>
 </resources>
