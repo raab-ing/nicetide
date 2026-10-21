@@ -5,7 +5,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector2D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -892,6 +897,14 @@ private fun WeatherMap(
     val tileAge = remember { mutableStateMapOf<String, Long>() }
     var tileTick by remember { mutableIntStateOf(0) }
     val ambient = motionEnabled()
+    // station-pin sonar ring — the tab's ambient cue, same recipe as the
+    // Wonder Map pin; frozen with motion subtle/off
+    val pinAmbient = ambientLoopsEnabled() && appForegrounded()
+    val pinPulse by rememberInfiniteTransition(label = "pin").run {
+        if (pinAmbient) animateFloat(0f, 1f,
+            infiniteRepeatable(tween(2600), RepeatMode.Restart), label = "p")
+        else remember { mutableStateOf(0f) }
+    }
     // per-frame tick that runs only while some tile is mid-fade — zero cost
     // once everything has settled
     LaunchedEffect(tiles.size, ambient) {
@@ -1271,6 +1284,13 @@ private fun WeatherMap(
                     val sx = w / 2f + ((MapTiles.lonToX(lon, zInt) - cx) * ts).toFloat()
                     val sy = h / 2f + ((MapTiles.latToY(lat, zInt) - cy) * ts).toFloat()
                     if (focus == null && sx in 0f..w && sy in 0f..h) {
+                        if (pinPulse > 0f) {
+                            val pr = with(density) {
+                                (5 + 18 * pinPulse).dp.toPx() }
+                            drawCircle(Color(TideTokens.NOW)
+                                .copy(alpha = 0.30f * (1f - pinPulse)),
+                                pr, Offset(sx, sy))
+                        }
                         drawCircle(Color(TideTokens.NOW).copy(alpha = 0.3f),
                             with(density) { 10.dp.toPx() }, Offset(sx, sy))
                         drawCircle(Color(TideTokens.NOW),
