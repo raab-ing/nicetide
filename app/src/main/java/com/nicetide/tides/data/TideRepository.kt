@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -183,6 +184,10 @@ class TideRepository private constructor(private val appContext: Context) {
         get() = runCatching {
             json.decodeFromString(locListSerializer,
                 prefs.getString("recent_locs", "[]")!!)
+                // entries saved before the name scrub may carry a trailing
+                // population/id — clean them at the boundary so stored
+                // prefs don't need migrating
+                .map { it.copy(name = TideParser.cleanPlaceName(it.name)) }
         }.getOrDefault(emptyList())
         private set(v) = prefs.edit()
             .putString("recent_locs",
@@ -446,6 +451,23 @@ class TideRepository private constructor(private val appContext: Context) {
 
     // ---------------- Weather (Open-Meteo) ----------------
 
+    /** JSON-file cache for the secondary feeds. The in-memory tier on each
+     *  getter still short-circuits inside the freshness window; this tier
+     *  survives process restarts so a cold launch doesn't send every tab to
+     *  the network. File mtime is the timestamp — payloads stay plain. */
+    private fun <T> readJsonCache(name: String, ttl: Long,
+        ser: KSerializer<T>): T? = runCatching {
+        val f = File(cacheDir, name)
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > ttl)
+            null
+        else json.decodeFromString(ser, f.readText())
+    }.getOrNull()
+
+    private fun <T> writeJsonCache(name: String, ser: KSerializer<T>,
+        value: T) {
+        runCatching { File(cacheDir, name).writeText(json.encodeToString(ser, value)) }
+    }
+
     @Volatile private var weatherCache:
         Pair<Pair<Double, Double>, WeatherReport>? = null
 
@@ -462,7 +484,11 @@ class TideRepository private constructor(private val appContext: Context) {
         weatherCache?.takeIf {
             it.first.first == lat && it.first.second == lon &&
                 System.currentTimeMillis() - it.second.fetchedAt < 30 * 60_000
-        }?.second ?: run {
+        }?.second
+            ?: readJsonCache(weatherFile(lat, lon), 30 * 60_000,
+                WeatherReport.serializer())?.also {
+                weatherCache = (lat to lon) to it
+            } ?: run {
             val r = when (weatherSource) {
                 "nws" -> Nws.fetch(http, json, lat, lon)?.let { nws ->
                     Nws.withMarine(nws,
@@ -479,8 +505,13 @@ class TideRepository private constructor(private val appContext: Context) {
                 Waqi.fetchAqi(http, json, lat, lon, waqiKey)
                     ?.let { r.copy(usAqi = it) } ?: r
             else r
-            filled?.also { weatherCache = (lat to lon) to it }
+            filled?.also {
+                weatherCache = (lat to lon) to it
+                writeJsonCache(weatherFile(lat, lon), WeatherReport.serializer(), it)
+            }
         }
+
+    private fun weatherFile(lat: Double, lon: Double) = "weather_${lat}_$lon.json"
 
     // ---------------- Earthquakes (USGS) ----------------
 
@@ -493,21 +524,31 @@ class TideRepository private constructor(private val appContext: Context) {
         getRecentQuakes(lat, lon).firstOrNull()
 
     /** Nearest M4+ within ~800 km over 7 days — the tile shows index 0, the
-     *  detail sheet offers the rest. Same 30-min per-degree cache. */
+     *  detail sheet offers the rest. Same 30-min per-degree cache, also
+     *  disk-backed (empty file = confidently quiet, same as memory). */
     suspend fun getRecentQuakes(lat: Double, lon: Double): List<Quake> =
         withContext(Dispatchers.IO) {
             val cell = (Math.round(lat)) to (Math.round(lon))
+            val file = "quakes_${cell.first}_${cell.second}.json"
+            val ser = ListSerializer(Quake.serializer())
             quakeListCache?.takeIf {
                 it.first == cell &&
                     System.currentTimeMillis() - it.second.first < 30 * 60_000
-            }?.second?.second ?: run {
+            }?.second?.second
+                ?: readJsonCache(file, 30 * 60_000, ser)?.also {
+                    quakeListCache = cell to
+                        (System.currentTimeMillis() to it)
+                } ?: run {
                 // EMSC mirrors USGS when the feed is down or says quiet —
                 // quiet+quiet is a confident quiet; quiet+events catches
                 // a silent outage either direction
                 Usgs.fetchList(http, json, lat, lon)
                     .ifEmpty { Emsc.fetchList(http, json, lat, lon) }
-                    .also { quakeListCache = cell to
-                        (System.currentTimeMillis() to it) }
+                    .also {
+                        quakeListCache = cell to
+                            (System.currentTimeMillis() to it)
+                        writeJsonCache(file, ser, it)
+                    }
             }
         }
 
@@ -521,21 +562,28 @@ class TideRepository private constructor(private val appContext: Context) {
      *  the hot path. Empty = quiet (or NHC unreachable). */
     suspend fun getStorms(lat: Double, lon: Double): List<Storm> =
         withContext(Dispatchers.IO) {
-            stormCache?.takeIf {
+            val ser = ListSerializer(Storm.serializer())
+            val all = stormCache?.takeIf {
                 System.currentTimeMillis() - it.first < 30 * 60_000
-            }?.second?.let { return@withContext Nhc.relevant(lat, lon, it) }
-            // NHC (Atlantic/E Pacific) + JTWC (W Pacific/Indian/S hemi) —
-            // mostly disjoint, but JTWC sometimes issues a backup product
-            // for an NHC-basin storm: same name within ~500 km means the
-            // same system — keep NHC's richer record (pressure, watches)
-            val nhc = Nhc.fetch(http, json)
-            val jtwc = Jtwc.fetch(http, json).filter { j ->
-                nhc.none { n -> n.name.equals(j.name, true) &&
-                    NoaaCoOps.distanceKm(n.lat, n.lon, j.lat, j.lon) < 500 }
+            }?.second
+                ?: readJsonCache("storms.json", 30 * 60_000, ser)?.also {
+                    stormCache = System.currentTimeMillis() to it
+                } ?: run {
+                // NHC (Atlantic/E Pacific) + JTWC (W Pacific/Indian/S hemi) —
+                // mostly disjoint, but JTWC sometimes issues a backup product
+                // for an NHC-basin storm: same name within ~500 km means the
+                // same system — keep NHC's richer record (pressure, watches)
+                val nhc = Nhc.fetch(http, json)
+                val jtwc = Jtwc.fetch(http, json).filter { j ->
+                    nhc.none { n -> n.name.equals(j.name, true) &&
+                        NoaaCoOps.distanceKm(n.lat, n.lon, j.lat, j.lon) < 500 }
+                }
+                (nhc + jtwc).also {
+                    stormCache = System.currentTimeMillis() to it
+                    writeJsonCache("storms.json", ser, it)
+                }
             }
-            (nhc + jtwc).also {
-                stormCache = System.currentTimeMillis() to it
-            }.let { Nhc.relevant(lat, lon, it) }
+            Nhc.relevant(lat, lon, all)
         }
 
     // NHC forecast advisories cycle every ~6 h; tracks cache for an hour
@@ -566,11 +614,15 @@ class TideRepository private constructor(private val appContext: Context) {
      *  unreachable. */
     suspend fun getLaunches(): List<RocketLaunch> =
         withContext(Dispatchers.IO) {
+            val ser = ListSerializer(RocketLaunch.serializer())
             launchCache?.takeIf {
                 System.currentTimeMillis() - it.first < 60 * 60_000
-            }?.second?.let { return@withContext it }
-            LaunchLibrary.fetch(http, json).also {
+            }?.second
+                ?: readJsonCache("launches.json", 60 * 60_000, ser)?.also {
+                    launchCache = System.currentTimeMillis() to it
+                } ?: LaunchLibrary.fetch(http, json).also {
                 launchCache = System.currentTimeMillis() to it
+                writeJsonCache("launches.json", ser, it)
             }
         }
 
@@ -582,15 +634,27 @@ class TideRepository private constructor(private val appContext: Context) {
      *  observed Kp every 3 h, so 30 min is more than fresh. */
     suspend fun getSpaceWeather(): SpaceWeather? =
         withContext(Dispatchers.IO) {
+            val ser = SpaceWeather.serializer()
             swpcCache?.takeIf {
                 System.currentTimeMillis() - it.first < 30 * 60_000
             }?.second?.let { return@withContext it }
+            readJsonCache("spaceweather.json", 30 * 60_000, ser)?.let {
+                swpcCache = System.currentTimeMillis() to it
+                return@withContext it
+            }
             Swpc.fetch(http, json)?.also {
                 swpcCache = System.currentTimeMillis() to it
+                writeJsonCache("spaceweather.json", ser, it)
             } ?: GfzKp.toSpaceWeather(http, json)?.also {
                 // GFZ = Kp only — the card degrades to its Kp core
                 swpcCache = System.currentTimeMillis() to it
-            } ?: swpcCache?.second  // serve stale over nothing
+                writeJsonCache("spaceweather.json", ser, it)
+            } ?: swpcCache?.second
+            // serve stale over nothing — memory first, then the disk copy
+            // regardless of age (a Kp from yesterday beats an empty card)
+            ?: readJsonCache("spaceweather.json", Long.MAX_VALUE, ser)?.also {
+                swpcCache = System.currentTimeMillis() to it
+            }
         }
 
     // ---------------- Weather Underground (Wonder Map) ----------------
@@ -600,15 +664,24 @@ class TideRepository private constructor(private val appContext: Context) {
 
     private fun wuKey() = wuApiKey.ifBlank { Wunderground.DEFAULT_KEY }
 
-    /** Nearest personal weather stations — cached 10 min per ~2 km cell. */
+    /** Nearest personal weather stations — cached 10 min per ~2 km cell,
+     *  disk-backed so the Wonder Map markers survive a process restart. */
     suspend fun getPwsStations(lat: Double, lon: Double): List<Wunderground.PwsStation> =
         withContext(Dispatchers.IO) {
             val cell = (Math.round(lat * 50) / 50.0) to (Math.round(lon * 50) / 50.0)
+            val file = "pws_${cell.first}_${cell.second}.json"
+            val ser = ListSerializer(Wunderground.PwsStation.serializer())
             pwsCache?.takeIf {
                 it.first == cell &&
                     System.currentTimeMillis() - it.second.first < 10 * 60_000
-            }?.second?.second ?: Wunderground.nearby(http, json, wuKey(), lat, lon)
-                .also { pwsCache = cell to (System.currentTimeMillis() to it) }
+            }?.second?.second
+                ?: readJsonCache(file, 10 * 60_000, ser)?.also {
+                    pwsCache = cell to (System.currentTimeMillis() to it)
+                } ?: Wunderground.nearby(http, json, wuKey(), lat, lon)
+                .also {
+                    pwsCache = cell to (System.currentTimeMillis() to it)
+                    writeJsonCache(file, ser, it)
+                }
         }
 
     /** Current observations for a station. */
@@ -1622,7 +1695,8 @@ class TideRepository private constructor(private val appContext: Context) {
             val parsed = TideParser.parseTides(html, loc.slug)
             if (parsed.days.isEmpty())
                 throw java.io.IOException("No tide data for \"$query\"")
-            loc.copy(name = parsed.locationName.substringBefore(",").trim())
+            loc.copy(name = TideParser.cleanPlaceName(parsed.locationName)
+                .substringBefore(",").trim())
         }
     }
 
@@ -1793,17 +1867,18 @@ class TideRepository private constructor(private val appContext: Context) {
         val kept = parts.dropLast(2).takeIf { it.size >= 2 }
             ?: parts.dropLast(1).takeIf { parts.size >= 3 }
             ?: parts
-        return kept.joinToString(" ")
+        return TideParser.cleanPlaceName(kept.joinToString(" "))
     }
 
     /** Display name for [loc] — the user's stored location name is
      *  authoritative; the cached TideData name and the slug-derived
      *  pretty name are fallbacks (older caches stored truncated names). */
     private fun nameFor(loc: String, mem: TideData?): String =
-        (if (loc == selectedLocation.slug) selectedLocation.name else null)
-            ?.takeIf { it.isNotBlank() }
-            ?: mem?.locationName?.takeIf { it.isNotBlank() }
-            ?: displayName(loc) ?: loc
+        TideParser.cleanPlaceName(
+            (if (loc == selectedLocation.slug) selectedLocation.name else null)
+                ?.takeIf { it.isNotBlank() }
+                ?: mem?.locationName?.takeIf { it.isNotBlank() }
+                ?: displayName(loc) ?: loc)
 
     /** Resolve a user-pasted tide-forecast URL or slug into a location. */
     fun locationFromUrl(input: String): TideLocation? {

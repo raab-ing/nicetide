@@ -1,5 +1,6 @@
 package com.nicetide.tides.data
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -19,6 +20,7 @@ import java.time.Instant
  * Each launch carries NET ("no earlier than") T-0, a status letter from
  * the provider (Go / TBC / TBD), the pad, and the mission name.
  */
+@Serializable
 data class RocketLaunch(
     val id: String,
     /** "Falcon 9 Block 5 | Starlink Group 15-15" — vehicle | mission. */

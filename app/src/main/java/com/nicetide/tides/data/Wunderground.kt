@@ -1,5 +1,6 @@
 package com.nicetide.tides.data
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -25,6 +26,7 @@ object Wunderground {
 
     private const val BASE = "https://api.weather.com"
 
+    @Serializable
     data class PwsStation(
         val id: String, val neighborhood: String?,
         val lat: Double, val lon: Double,
