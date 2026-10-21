@@ -158,9 +158,11 @@ object TideLiveUpdate {
             .setContentText(text)
             .setShortCriticalText("$nextKind $nextTime")
             .setContentIntent(pi)
+            // undecorated — the collapsed custom view then owns the whole
+            // ~64dp collapsed height; the decorated style's system header
+            // row would eat ~16dp of it and clip the wave's troughs
             .setCustomContentView(collapsed)
             .setCustomBigContentView(expanded)
-            .setStyle(Notification.DecoratedCustomViewStyle())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
