@@ -209,4 +209,35 @@ object WidgetConfigStore {
 
     fun reset(context: Context, appWidgetId: Int) =
         prefs(context).edit().remove(keyFor(appWidgetId)).apply()
+
+    // ---- dismissed ids ----
+    // Launchers can keep a widget record bound after the user removes it
+    // (Samsung keeps zombie bindings for deleted cells), so the system can
+    // report widgets that aren't displayed. A user-dismissed id is hidden
+    // from the widget manager; the dismissal auto-clears if the binding is
+    // ever really dropped, so a reused id can't be wrongly suppressed.
+    private const val DISMISSED = "dismissed_widget_ids"
+
+    fun dismissedIds(context: Context): Set<Int> =
+        prefs(context).getStringSet(DISMISSED, emptySet())
+            ?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet()
+
+    private fun setDismissed(context: Context, ids: Set<Int>) =
+        prefs(context).edit()
+            .putStringSet(DISMISSED, ids.map { it.toString() }.toSet())
+            .apply()
+
+    /** Hide this widget in the manager + wipe its stored state. */
+    fun dismiss(context: Context, appWidgetId: Int) {
+        setDismissed(context, dismissedIds(context) + appWidgetId)
+        reset(context, appWidgetId)
+        java.io.File(context.filesDir,
+            "datastore/appWidgetLayout-$appWidgetId").delete()
+    }
+
+    /** Called when the binding is confirmed gone — frees the id for reuse. */
+    fun undismiss(context: Context, appWidgetId: Int) {
+        val ids = dismissedIds(context)
+        if (appWidgetId in ids) setDismissed(context, ids - appWidgetId)
+    }
 }
