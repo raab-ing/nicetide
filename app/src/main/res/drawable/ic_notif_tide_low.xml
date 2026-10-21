@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- trough glyph — marks a LOW-tide end of the live-update timeline.
+     White-on-transparent so the system can tint it per scenario. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M4,6 Q8,18 12,18 Q16,18 20,6 Z" />
+</vector>
