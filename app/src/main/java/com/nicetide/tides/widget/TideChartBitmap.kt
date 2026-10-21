@@ -125,7 +125,8 @@ object TideChartBitmap {
             if (dateFormat == "intl") "d EEE" else "EEE d", Locale.US)
 
         // night shading — edge-to-top, feathered twilight edges
-        for (r in TideMath.nightIntervals(data.days, fromMillis, toMillis)) {
+        for (r in TideMath.nightIntervals(
+            data.days, fromMillis, toMillis, offset)) {
             val x0 = x(r.first); val x1 = x(r.last)
             val bw = x1 - x0
             if (bw <= 0f) continue
@@ -213,7 +214,11 @@ object TideChartBitmap {
                 if (labels) {
                     val tStr = Instant.ofEpochMilli(e.epochMillis).atZone(offset).format(hourFmt)
                     val hStr = String.format(Locale.US, "%.1f", e.heightMeters * unitFactor)
-                    val halfW = extPaint.measureText(tStr) / 2 + 6f * dp
+                    // clamp on the WIDER of the two label lines — the
+                    // height line ("16.4") can out-reach the time line at
+                    // the right edge
+                    val halfW = maxOf(extPaint.measureText(tStr),
+                        labelPaint.measureText(hStr)) / 2 + 6f * dp
                     var lx = ex.coerceIn(padL + halfW, widthPx - halfW)
                     if (!nx.isNaN() && kotlin.math.abs(lx - nx) < halfW + 6f * dp) {
                         lx = if (lx >= nx) nx + halfW + 6f * dp else nx - halfW - 6f * dp

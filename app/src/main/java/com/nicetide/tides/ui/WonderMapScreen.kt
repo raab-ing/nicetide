@@ -1,5 +1,10 @@
 package com.nicetide.tides.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -200,6 +205,13 @@ fun WonderMapScreen(
     val tileAge = remember { mutableStateMapOf<String, Long>() }
     var tileTick by remember { mutableIntStateOf(0) }
     val ambient = motionEnabled()
+    // station-pin sonar ring — ambient loops only (full motion + visible)
+    val pinAmbient = ambientLoopsEnabled() && appForegrounded()
+    val pinPulse by rememberInfiniteTransition(label = "pin").run {
+        if (pinAmbient) animateFloat(0f, 1f,
+            infiniteRepeatable(tween(2600), RepeatMode.Restart), label = "p")
+        else remember { mutableStateOf(0f) }
+    }
     LaunchedEffect(tiles.size, ambient) {
         if (!ambient) return@LaunchedEffect
         while (tileAge.values.any {
@@ -441,6 +453,15 @@ fun WonderMapScreen(
                 val sx = w / 2f + ((MapTiles.lonToX(lon, zInt) - cx) * ts).toFloat()
                 val sy = h / 2f + ((MapTiles.latToY(lat, zInt) - cy) * ts).toFloat()
                 if (sx in 0f..w && sy in 0f..h) {
+                    // one slow sonar ring breathing out of the pin — the
+                    // map's ambient cue, frozen with motion subtle/off
+                    if (pinPulse > 0f) {
+                        val pr = with(density) {
+                            (5 + 18 * pinPulse).dp.toPx() }
+                        drawCircle(Color(TideTokens.NOW)
+                            .copy(alpha = 0.30f * (1f - pinPulse)),
+                            pr, Offset(sx, sy))
+                    }
                     drawCircle(Color(TideTokens.NOW).copy(alpha = 0.28f),
                         with(density) { 12.dp.toPx() }, Offset(sx, sy))
                     drawCircle(Color(TideTokens.NOW),
