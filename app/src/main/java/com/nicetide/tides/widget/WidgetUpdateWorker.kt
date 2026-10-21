@@ -1,6 +1,8 @@
 package com.nicetide.tides.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import androidx.glance.appwidget.GlanceAppWidget
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -93,6 +95,47 @@ class WidgetUpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
             ).forEach { w ->
                 mgr.getGlanceIds(w.javaClass).forEach { w.update(context, it) }
             }
+        }
+
+        /** Every GlanceAppWidget class the app ships — single source for
+         *  enumerating bound widgets (theme sweep + per-id updates). */
+        private val WIDGET_CLASSES: List<Class<out GlanceAppWidget>> = listOf(
+            TideWidget::class.java, TideWidgetMini::class.java,
+            TideStatMoonWidget::class.java, TideStatSunWidget::class.java,
+            TideStatWindWidget::class.java, TideStatAnyWidget::class.java,
+        ) + listOf(
+            DashConditionsWidget::class.java, DashTodayWidget::class.java,
+            DashWeatherWidget::class.java, DashMarineWidget::class.java,
+            DashWindWidget::class.java, DashSurfWidget::class.java,
+            DashRainWidget::class.java, DashQuakeWidget::class.java,
+            DashTableWidget::class.java, DashCountdownWidget::class.java,
+            DashForecastWidget::class.java, DashChartVarWidget::class.java,
+            DashAstroWidget::class.java, DashMoonCalWidget::class.java,
+            DashEventsWidget::class.java, DashEnvWidget::class.java,
+            DashCustomWidget::class.java,
+        )
+
+        /** Rewrite every bound widget's theme to [themeKey] — per-instance
+         *  so widgets following the global default stay matched too — and
+         *  clear ARGB overrides that would mask the theme. Repaints all. */
+        suspend fun applyThemeToAll(context: Context, themeKey: String) {
+            if (themeKey !in WidgetConfig.THEMES) return
+            val mgr = androidx.glance.appwidget.GlanceAppWidgetManager(context)
+            val awm = AppWidgetManager.getInstance(context)
+            WIDGET_CLASSES.forEach { cls ->
+                mgr.getGlanceIds(cls).forEach { g ->
+                    val id = runCatching { mgr.getAppWidgetId(g) }.getOrNull()
+                        ?: return@forEach
+                    if (id == AppWidgetManager.INVALID_APPWIDGET_ID ||
+                        awm.getAppWidgetInfo(id) == null) return@forEach
+                    val cfg = WidgetConfigStore.load(context, id)
+                    WidgetConfigStore.save(context, id, cfg.copy(
+                        theme = themeKey,
+                        fontColor = null, backgroundColor = null,
+                        graphColor = null))
+                }
+            }
+            updateAll(context)
         }
     }
 }

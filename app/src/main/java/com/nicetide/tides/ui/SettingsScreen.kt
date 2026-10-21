@@ -46,6 +46,7 @@ import com.nicetide.tides.ui.theme.THEME_PRESETS
 import com.nicetide.tides.ui.theme.TideRadius
 import com.nicetide.tides.ui.theme.TideSpace
 import com.nicetide.tides.ui.theme.TideTokens
+import kotlinx.coroutines.launch
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -55,6 +56,18 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenWidgets: (() -> Unit)? = null,
 ) {
+    // theme → matching widget palette; "system" has no fixed palette so
+    // picking it never prompts
+    val widgetThemeFor = mapOf(
+        "midnight" to "midnight", "abyss" to "midnight",
+        "arctic" to "daylight", "seaglass" to "seaglass",
+        "sunset" to "sunset", "pacific" to "pacific",
+        "aurora" to "aurora", "minimal" to "minimal")
+    val themeCtx = androidx.compose.ui.platform.LocalContext.current
+    val themeScope = androidx.compose.runtime.rememberCoroutineScope()
+    var pendingWidgetTheme by remember {
+        mutableStateOf<com.nicetide.tides.ui.theme.ThemePreset?>(null) }
+
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = CONTENT_MAX_W).fillMaxWidth()) {
@@ -78,7 +91,11 @@ fun SettingsScreen(
                     selected = state.theme == preset.id,
                     systemDark = systemDark,
                     appearance = state.appearance,
-                    onSelect = { vm.setTheme(preset.id) },
+                    onSelect = {
+                        vm.setTheme(preset.id)
+                        if (widgetThemeFor.containsKey(preset.id))
+                            pendingWidgetTheme = preset
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -558,6 +575,33 @@ fun SettingsScreen(
         }
         androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 12.dp))
         }
+    }
+
+    // offer to paint every placed widget with the palette just picked —
+    // "No" leaves each widget's own theme untouched
+    pendingWidgetTheme?.let { preset ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingWidgetTheme = null },
+            title = { Text("Match widgets to ${preset.title}?") },
+            text = { Text(
+                "Update every widget on your home screen to this theme? " +
+                    "Widgets keep their location, size, and other settings.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val key = widgetThemeFor.getValue(preset.id)
+                    pendingWidgetTheme = null
+                    themeScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            com.nicetide.tides.widget.WidgetUpdateWorker
+                                .applyThemeToAll(themeCtx, key) }
+                    }
+                }) { Text("Match widgets") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingWidgetTheme = null }) {
+                    Text("Keep widget themes") }
+            },
+        )
     }
 }
 
