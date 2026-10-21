@@ -498,6 +498,11 @@ private fun DayPage(
                         fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                    // always centered on the page axis — without fillMaxWidth+
+                    // Center a long line fills the row and start-aligns against
+                    // the bezel while shorter siblings stay centered
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 // the turn after next — planning a launch window needs the
                 // swing, not just the nearest extremum. Quiet line, same
@@ -514,6 +519,8 @@ private fun DayPage(
                             fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurface
                             .copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
             }
@@ -545,6 +552,8 @@ private fun DayPage(
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
             // one honest line about what's changing — nothing when the
@@ -555,6 +564,8 @@ private fun DayPage(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                         .copy(alpha = 0.8f),
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
             // the water is an instrument — teach hold-to-scrub and tap-to-pin
@@ -563,6 +574,8 @@ private fun DayPage(
                 "hold the water to read it · tap a dot to pin it",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         } else {
             // another day — the range is the headline number
@@ -604,6 +617,8 @@ private fun DayPage(
                     fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
             val lunarLine = listOfNotNull(
                 day?.moonAgeDays?.let {
@@ -615,6 +630,8 @@ private fun DayPage(
                 lunarLine,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
         // a wide short pane is an instrument panel, not a wall of gradient —
@@ -626,6 +643,21 @@ private fun DayPage(
     // the water itself — fills whatever space the headline leaves
     val chart: @Composable (Modifier) -> Unit = { mod ->
         Box(mod) {
+            // measure the toggle's real footprint — a hardcoded reserve both
+            // overshoots the circle and can't know when a compressed chart
+            // pushes labels under it
+            var togglePx by remember {
+                mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            val toggleReserve = with(LocalDensity.current) {
+                if (onNightToggle == null || togglePx ==
+                        androidx.compose.ui.unit.IntSize.Zero)
+                    androidx.compose.ui.unit.DpSize.Zero
+                else androidx.compose.ui.unit.DpSize(
+                    // from-right reserve: circle + its end padding + margin
+                    togglePx.width.toDp() + 16.dp,
+                    // from-top reserve: circle + its top padding + margin
+                    togglePx.height.toDp() + 10.dp)
+            }
             MiniCurve(
                 data, dayStart, dayEnd, offset, units, timeFormat,
                 modifier = Modifier.fillMaxSize(),
@@ -640,9 +672,7 @@ private fun DayPage(
                 showNight = chartNight,
                 rangeOverride = sharedRange,
                 bottomReserve = bottomReserve,
-                topEndReserve = if (onNightToggle != null)
-                    androidx.compose.ui.unit.DpSize(64.dp, 52.dp)
-                else androidx.compose.ui.unit.DpSize.Zero,
+                topEndReserve = toggleReserve,
                 onInteract = markCurveHintSeen,
             )
             // night-band switch lives on the water it controls — a quiet
@@ -655,6 +685,7 @@ private fun DayPage(
                     border = glassBorder(),
                     modifier = Modifier.align(Alignment.TopEnd)
                         .padding(top = 4.dp, end = 10.dp)
+                        .onSizeChanged { togglePx = it }
                         .semantics {
                             role = androidx.compose.ui.semantics.Role.Switch
                             contentDescription =
@@ -898,7 +929,10 @@ private fun GlanceRow(
         Row(Modifier.weight(1f)) {
             // expanded details already own the celestial facts — fold the
             // duplicated cells away (each keeps its row weight so the row's
-            // even spread survives) and let Range + the chevron carry it
+            // even spread survives) and let Range + the chevron carry it.
+            // When they're folded, balance the trailing chevron with an equal
+            // leading space so the lone Range cell lands on the page axis.
+            if (open) Spacer(Modifier.width(46.dp))
             if (day != null) {
                 val fold = Modifier.weight(1f)
                 androidx.compose.animation.AnimatedVisibility(
@@ -1349,6 +1383,9 @@ private fun OceanMasthead(
                     contentDescription = "$placeName — choose location" }
                 .padding(start = 12.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
         ) {
+            // the trailing ⌄ widens only the right side of this centered
+            // group — an equal leading space keeps the name on the axis
+            if (onOpenLocations != null) Spacer(Modifier.width(20.dp))
             Text(
                 placeName,
                 style = MaterialTheme.typography.displaySmall.copy(
@@ -1375,6 +1412,8 @@ private fun OceanMasthead(
                 else dim.copy(alpha = 0.55f),
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         // live conditions — summary · wind · air/sea · swell; tap → Weather
         if (line.isNotEmpty()) {
@@ -1387,6 +1426,7 @@ private fun OceanMasthead(
                 maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier
+                    .fillMaxWidth()
                     .padding(top = 1.dp)
                     .graphicsLayer {
                         scaleX = condScale.value; scaleY = condScale.value }
@@ -1405,6 +1445,7 @@ private fun OceanMasthead(
                                         " opens the weather page" }
                         else m }
                     .padding(horizontal = 10.dp, vertical = 2.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
     }
