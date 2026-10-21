@@ -336,9 +336,10 @@ fun MiniCurve(
                 val bx0 = x(r.first); val bx1 = x(r.last)
                 val bw = bx1 - bx0
                 if (bw <= 0f) continue
-                // dusk is soft in every direction — a ~80px ramp makes the
-                // time edge read as twilight, not a switch
-                val feather = minOf(40.dp.toPx(), bw / 3f)
+                // dusk is soft in every direction — a short ~30min ramp
+                // reads as twilight without eating the night: the solid
+                // band must span the actual dark hours, not just its core
+                val feather = minOf(9.dp.toPx(), bw / 4f)
                 val f = feather / bw
                 // dusk is soft in every direction — the horizontal feather
                 // eases the time edges while a slice stack melts the band's
@@ -350,7 +351,7 @@ fun MiniCurve(
                 val sliceH = h / slices
                 for (i in 0 until slices) {
                     val mid = (i + 0.5f) / slices
-                    val t = (minOf(mid, 1f - mid) / 0.24f).coerceIn(0f, 1f)
+                    val t = (minOf(mid, 1f - mid) / 0.08f).coerceIn(0f, 1f)
                     val vFade = t * t * (3f - 2f * t)
                     if (vFade <= 0f) continue
                     drawRect(
