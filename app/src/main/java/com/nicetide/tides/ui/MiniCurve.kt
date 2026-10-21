@@ -102,6 +102,11 @@ fun MiniCurve(
      *  day boundary during a swipe. Standalone uses (Tables day cards)
      *  leave it null and keep their per-window zoom. */
     rangeOverride: Pair<Double, Double>? = null,
+    /** Space at the canvas bottom owned by an overlay (Today's glance row
+     *  floats on the water): the curve keeps its geometry above it while
+     *  the fill, night bands and shimmer run through it to the canvas
+     *  bottom — the sea reaches the window's edge, not the label band. */
+    bottomReserve: Dp = 0.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val palette = LocalTidePalette.current
@@ -290,7 +295,8 @@ fun MiniCurve(
             labelDensity == "compact" -> dotR + dotGap + lineH + 6f
             else -> dotR + dotGap + lineH * 2 - lineGap + 6f
         }
-        val chartH = h - labelPad * 2
+        val chartH = (h - labelPad * 2 - bottomReserve.toPx())
+            .coerceAtLeast(1f)
         val cy = labelPad
 
         var lo = Double.MAX_VALUE; var hi = -Double.MAX_VALUE
@@ -410,9 +416,9 @@ fun MiniCurve(
                         listOf(Color.Transparent, Color.White.copy(alpha = 0.07f),
                             Color.Transparent),
                         start = Offset(sx0, cy),
-                        end = Offset(sx0 + 0.5f * w, cy + chartH)),
+                        end = Offset(sx0 + 0.5f * w, h)),
                     topLeft = Offset(0f, cy),
-                    size = androidx.compose.ui.geometry.Size(w, chartH))
+                    size = androidx.compose.ui.geometry.Size(w, h - cy))
             }
         }
 
