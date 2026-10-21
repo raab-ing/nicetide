@@ -1,5 +1,6 @@
 package com.nicetide.tides.data
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.contentOrNull
@@ -13,6 +14,7 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 
 /** One merged hourly sample (wind + cloud + wave) for the forecast strip. */
+@Serializable
 data class WeatherHour(
     val millis: Long,
     val windKmh: Double?, val windDirDeg: Double?, val cloudCover: Int?,
@@ -33,6 +35,7 @@ data class WeatherHour(
 
 /** A nearby grid sample for the map's overlays. `millis` ties the point to
  *  an hour in the forecast series so overlays can be time-scrubbed. */
+@Serializable
 data class WeatherGridPoint(
     val lat: Double, val lon: Double,
     val windKmh: Double?, val windDirDeg: Double?, val waveHeightM: Double?,
@@ -49,6 +52,7 @@ data class WeatherGridPoint(
     val usAqi: Double? = null,
 )
 
+@Serializable
 data class WeatherReport(
     val fetchedAt: Long,
     val airTempC: Double?, val windKmh: Double?, val windDirDeg: Double?,
@@ -83,6 +87,7 @@ data class WeatherReport(
 )
 
 /** One outlook day from Open-Meteo's daily block. */
+@Serializable
 data class DailyWeather(
     /** ISO yyyy-MM-dd in the request timezone (GMT — callers localize). */
     val date: String,
@@ -94,6 +99,7 @@ data class DailyWeather(
 )
 
 /** One marine-outlook day — swell/wave maxima from the marine daily block. */
+@Serializable
 data class MarineDay(
     val date: String,
     val swellHeightMaxM: Double?,

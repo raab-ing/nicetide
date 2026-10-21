@@ -1,5 +1,6 @@
 package com.nicetide.tides.data
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -21,6 +22,7 @@ import java.time.ZoneOffset
  * basins only — West Pacific storms are JMA/JTWC territory and are not in
  * this feed, so stations outside the Americas see only the same two basins.
  */
+@Serializable
 data class Storm(
     val id: String,
     val name: String,

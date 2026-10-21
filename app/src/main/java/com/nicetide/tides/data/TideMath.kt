@@ -1,5 +1,6 @@
 package com.nicetide.tides.data
 
+import java.time.LocalDate
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.PI
@@ -128,23 +129,41 @@ object TideMath {
     }
 
     /**
-     * Night intervals (epoch-millis pairs) built from each day's sunset→sunrise,
-     * covering the window [fromMillis, toMillis]. Used to shade the chart.
+     * Night intervals (epoch-millis pairs) covering [fromMillis, toMillis].
+     * Each day emits two independent bands — dawn (midnight→sunrise) and
+     * dusk (sunset→midnight) — so the first day in the series keeps its
+     * morning band instead of needing yesterday's record. Abutting bands
+     * merge, so consecutive days still read as one continuous night.
+     * [offset] is the station zone the `date` strings live in.
      */
-    fun nightIntervals(days: List<DayTides>, fromMillis: Long, toMillis: Long): List<LongRange> {
+    fun nightIntervals(
+        days: List<DayTides>, fromMillis: Long, toMillis: Long,
+        offset: java.time.ZoneId,
+    ): List<LongRange> {
         val out = mutableListOf<LongRange>()
-        val sorted = days.sortedBy { it.date }
-        for (i in sorted.indices) {
-            val sunset = sorted[i].sunset ?: continue
-            // night runs from this day's sunset to the next day's sunrise
-            val sunrise = sorted.getOrNull(i + 1)?.sunrise ?: sorted[i].sunrise
-            if (sunrise != null && sunrise > sunset) {
-                val s = maxOf(sunset, fromMillis)
-                val e = minOf(sunrise, toMillis)
-                if (e > s) out += s..e
+        for (d in days) {
+            val date = runCatching { LocalDate.parse(d.date) }.getOrNull()
+                ?: continue
+            val d0 = date.atStartOfDay().atZone(offset)
+                .toInstant().toEpochMilli()
+            val d1 = date.plusDays(1).atStartOfDay().atZone(offset)
+                .toInstant().toEpochMilli()
+            d.sunrise?.let {
+                if (it > d0) out += maxOf(d0, fromMillis)..minOf(it, toMillis)
+            }
+            d.sunset?.let {
+                if (it < d1) out += maxOf(it, fromMillis)..minOf(d1, toMillis)
             }
         }
-        return out
+        val merged = mutableListOf<LongRange>()
+        for (r in out.sortedBy { it.first }) {
+            val last = merged.lastOrNull()
+            if (last != null && r.first <= last.last) {
+                merged[merged.lastIndex] =
+                    last.first..maxOf(last.last, r.last)
+            } else merged += r
+        }
+        return merged.filter { it.last > it.first }
     }
 
     /**

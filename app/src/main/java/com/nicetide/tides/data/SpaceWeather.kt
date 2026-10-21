@@ -1,5 +1,6 @@
 package com.nicetide.tides.data
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -18,6 +19,7 @@ import okhttp3.OkHttpClient
  * GOES-measured flare peaks for the past week — M- and X-class events
  * are the ones that can disturb HF radio, GNSS, and the grid.
  */
+@Serializable
 data class SpaceWeather(
     /** Latest observed planetary Kp (0–9). */
     val kp: Double,
