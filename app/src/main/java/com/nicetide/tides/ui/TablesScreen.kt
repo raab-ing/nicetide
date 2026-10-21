@@ -482,6 +482,9 @@ private fun DayCard(
                 interactive = true,
                 tapCrosshair = true,
                 timeAxis = true,
+                // the living-water entry + shimmer belongs to the one card
+                // whose window holds right now — the rest stay static
+                animateEntry = now in dayStart..dayEnd,
                 fillScale = chartFill,
                 labelDensity = chartLabels,
                 showMarkers = chartMarkers,

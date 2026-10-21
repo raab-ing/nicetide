@@ -330,7 +330,7 @@ fun TideChart(
 
         // ---- night shading — soft twilight falloff at each edge ----
         for (r in if (rangeMode || !showNight) emptyList()
-            else TideMath.nightIntervals(data.days, wStart, wEnd)) {
+            else TideMath.nightIntervals(data.days, wStart, wEnd, offset)) {
             val bx0 = x(r.first)
             val bx1 = x(r.last)
             val bw = bx1 - bx0

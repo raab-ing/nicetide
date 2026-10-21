@@ -214,7 +214,9 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
                         _state.update {
                             it.copy(loading = false, data = disk) }
                 }
-            runCatching { repo.getTides(forceRefresh = true) }
+            // freshness-gated: a recently-fetched station serves its cache
+            // instead of burning a forced network round-trip
+            runCatching { repo.getTides() }
                 .onSuccess {
                     _state.update { s -> s.copy(loading = false, data = it,
                         error = repo.lastRefreshError) }
