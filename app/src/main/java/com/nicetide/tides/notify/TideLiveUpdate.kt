@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import androidx.core.app.NotificationManagerCompat
@@ -77,12 +76,16 @@ object TideLiveUpdate {
         val nextTime = Format.time(next.epochMillis, offset, tf)
         val inStr = TideMath.formatCountdown(next.epochMillis - now)
 
-        // progress window: prev extremum → next extremum
-        val total = (next.epochMillis - (prev?.epochMillis ?: next.epochMillis - 1))
-            .coerceAtLeast(1L)
-        val elapsed = (now - (prev?.epochMillis ?: next.epochMillis - total))
-            .coerceIn(0L, total)
-        val pct = (elapsed * 100f / total).toInt().coerceIn(0, 100)
+        // progress window: prev extremum → next → the one after — a
+        // two-phase mini timeline, not a bare line
+        val prevMs = prev?.epochMillis ?: next.epochMillis - 1
+        val following = TideMath.nextEvent(events, next.epochMillis)
+        val segA = ((next.epochMillis - prevMs) / 1000).toInt().coerceAtLeast(1)
+        val segB = (((following?.epochMillis ?: next.epochMillis + segA * 1000)
+            - next.epochMillis) / 1000).toInt().coerceAtLeast(1)
+        val totalSec = segA + segB
+        val elapsedSec = ((now - prevMs) / 1000).toInt().coerceIn(0, totalSec)
+        val pct = (elapsedSec * 100 / totalSec).coerceIn(0, 100)
 
         // celestial context line — the same facts Samsung's lock card shows
         val day = data.days.firstOrNull {
@@ -93,7 +96,10 @@ object TideLiveUpdate {
             day?.sunset?.let { "↓ ${Format.time(it, offset, tf)}" },
         ).joinToString("   ")
 
-        val title = "$nextKind tide $nextTime"
+        // trailing " · " — the countdown chronometer is appended to the
+        // title with no separator, so without it the two values collide
+        // ("11:28 PM1:12:20")
+        val title = "$nextKind tide $nextTime · "
         val text = buildString {
             // name first — the system trims the tail, so it must not sit last
             append(data.locationName.substringBefore(","))
@@ -130,24 +136,41 @@ object TideLiveUpdate {
             .setChronometerCountDown(true)
 
         if (Build.VERSION.SDK_INT >= 36) {
-            val accent = if (rising) 0xFF4FC3F7.toInt() else 0xFF63C7B8.toInt()
+            // A span takes the color of the extremum it runs toward —
+            // azure rising to a high, teal falling to a low — so the bar
+            // reads as a miniature tide timeline: previous extremum at 0,
+            // the incoming one at the segment boundary, the following at
+            // 100. End glyphs mark the phase endpoints like the chart's
+            // crest/trough markers.
+            fun phase(t: TideType?) =
+                if (t == TideType.HIGH) 0xFF4FC3F7.toInt() else 0xFF63C7B8.toInt()
+            fun glyph(t: TideType?) = android.graphics.drawable.Icon
+                .createWithResource(context,
+                    if (t == TideType.LOW) R.drawable.ic_notif_tide_low
+                    else R.drawable.ic_notif_tide_high)
+
+            val boundary = (segA * 100 / totalSec).coerceIn(1, 99)
             val style = Notification.ProgressStyle()
                 .setStyledByProgress(true)
                 .setProgress(pct)
-                .setProgressSegments(
-                    listOf(Notification.ProgressStyle.Segment(100)
-                        .setColor(accent))
-                )
-                .setProgressPoints(
-                    listOf(
-                        Notification.ProgressStyle.Point(0)
-                            .setColor(0xFF63C7B8.toInt()),
-                        Notification.ProgressStyle.Point(100)
-                            .setColor(0xFF4FC3F7.toInt()),
-                    )
-                )
+                .setProgressSegments(listOf(
+                    Notification.ProgressStyle.Segment(segA)
+                        .setColor(phase(next.type)),
+                    Notification.ProgressStyle.Segment(segB)
+                        .setColor(phase(following?.type)),
+                ))
+                .setProgressPoints(listOf(
+                    Notification.ProgressStyle.Point(0)
+                        .setColor(phase(prev?.type)),
+                    Notification.ProgressStyle.Point(boundary)
+                        .setColor(phase(next.type)),
+                    Notification.ProgressStyle.Point(100)
+                        .setColor(phase(following?.type)),
+                ))
+                .setProgressStartIcon(glyph(prev?.type))
+                .setProgressEndIcon(glyph(following?.type))
                 .setProgressTrackerIcon(
-                    Icon.createWithResource(context,
+                    android.graphics.drawable.Icon.createWithResource(context,
                         R.drawable.ic_launcher_foreground))
             b.setStyle(style)
             b.addExtras(Bundle().apply {
