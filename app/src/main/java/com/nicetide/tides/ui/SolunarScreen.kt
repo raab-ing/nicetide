@@ -200,8 +200,18 @@ fun SolunarScreen(
                                         CelestialGlyph("moon", d.moonPhase,
                                             d.moonIllumination, size = 30.dp)
                                         d.moonIllumination?.let {
+                                            // the moon reads "full" for ~3
+                                            // nights around the peak — only a
+                                            // day named FULL_MOON may claim
+                                            // 100%, so the strip agrees with
+                                            // the full-moon milestone below
+                                            val pct = (it * 100).roundToInt()
+                                            val shown = if (pct >= 100 &&
+                                                d.moonPhase != com.nicetide
+                                                    .tides.data.MoonPhase
+                                                    .FULL_MOON) 99 else pct
                                             Text(
-                                                "${(it * 100).roundToInt()}%",
+                                                "$shown%",
                                                 style = MaterialTheme
                                                     .typography.labelSmall,
                                                 color = MaterialTheme
@@ -734,7 +744,12 @@ private fun MoonCard(
                         // values, never fabricated when the source omits them
                         val sub = buildList {
                             day.moonIllumination?.let {
-                                add("${(it * 100).roundToInt()}% illuminated") }
+                                // cap at 99% unless today is the named full
+                                // moon — same rule as the week strip
+                                val pct = (it * 100).roundToInt()
+                                add("${if (pct >= 100 && day.moonPhase !=
+                                    com.nicetide.tides.data.MoonPhase
+                                        .FULL_MOON) 99 else pct}% illuminated") }
                             day.moonAgeDays?.let { add("Day $it") }
                             if (day.moonrise != null && day.moonset != null) {
                                 val above = if (day.moonrise < day.moonset)

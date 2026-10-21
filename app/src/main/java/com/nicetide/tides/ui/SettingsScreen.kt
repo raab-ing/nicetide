@@ -414,7 +414,7 @@ fun SettingsScreen(
                     androidx.compose.runtime.mutableStateOf(false) }
                 ListItem(
                     headlineContent = { Text("Data sources") },
-                    supportingContent = { Text("Tides: tide-forecast.com → openwaters.io → on-device estimate → cache. Weather: Open-Meteo → MET Norway. The header pill shows which source served the current data.") },
+                    supportingContent = { Text("Tides: tide-forecast.com → NOAA CO-OPS → openwaters.io → UKHO → Stormglass → on-device estimate → cache. Weather: Open-Meteo (or NWS) → MET Norway. Also: USGS quakes, NHC + JTWC storms, RainViewer radar, Weather Underground stations, Launch Library 2, NOAA SWPC. The header pill shows which source served the current data.") },
                     trailingContent = {
                         Icon(
                             if (sourcesOpen) Icons.Outlined.ExpandLess
@@ -709,42 +709,13 @@ private fun AlertControls(vm: TideViewModel, state: TideViewModel.UiState) {
         )
     }
     Text(
-        if (android.os.Build.VERSION.SDK_INT >= 36)
-            "A live tide tracker — next event, countdown, sunrise & sunset — " +
-            "pinned on the lock screen and status bar. On Samsung it also " +
-            "rides the Now Bar."
-        else
-            "A live tide tracker — next event and countdown — pinned on the " +
-            "lock screen.",
+        "A live tide tracker — next event, live countdown, and the tide " +
+        "curve — pinned on the lock screen and notification shade. " +
+        "Android doesn't promote custom-drawn cards to Samsung's Now Bar.",
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp),
     )
-    if (state.liveUpdateEnabled &&
-        android.os.Build.VERSION.SDK_INT >= 36 &&
-        !context.getSystemService(
-            android.app.NotificationManager::class.java)
-            .canPostPromotedNotifications()) {
-        Text(
-            "Live Updates are off for this app in system settings — the " +
-                "tracker still shows on the lock screen but won't be promoted " +
-                "to the Now Bar.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 8.dp),
-        )
-        androidx.compose.material3.TextButton(
-            onClick = {
-                runCatching {
-                    context.startActivity(android.content.Intent(
-                        "android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS")
-                        .putExtra("android.provider.extra.APP_PACKAGE",
-                            context.packageName))
-                }
-            },
-            modifier = Modifier.padding(start = 8.dp),
-        ) { Text("Open Live Updates settings") }
-    }
 }
 
 /** Custom alert rules — list of live rules plus an add-rule composer. */

@@ -325,7 +325,8 @@ fun MiniCurve(
         if (showNight) {
             val shade = if (cs.background.luminance() < 0.5f)
                 Color(TideTokens.NIGHT_SHADE) else Color(0x140D2436)
-            for (r in TideMath.nightIntervals(data.days, fromMillis, toMillis)) {
+            for (r in TideMath.nightIntervals(
+                data.days, fromMillis, toMillis, offset)) {
                 val bx0 = x(r.first); val bx1 = x(r.last)
                 val bw = bx1 - bx0
                 if (bw <= 0f) continue
@@ -387,12 +388,14 @@ fun MiniCurve(
         sampler.at(toMillis)?.let {
             line.lineTo(x(toMillis), y(it)); fill.lineTo(x(toMillis), y(it))
         }
-        fill.lineTo(w, cy + chartH); fill.lineTo(0f, cy + chartH); fill.close()
+        // the water runs to the canvas bottom — stopping at the label band
+        // left a hard horizontal edge floating above the screen edge
+        fill.lineTo(w, h); fill.lineTo(0f, h); fill.close()
 
         drawPath(fill, Brush.verticalGradient(
             listOf(fillColor.copy(alpha = (0.38f * fillScale * rv).coerceIn(0f, 1f)),
                 fillColor.copy(alpha = (0.02f * fillScale * rv).coerceIn(0f, 1f))),
-            startY = cy, endY = cy + chartH))
+            startY = cy, endY = h))
         drawPath(line, curve.copy(alpha = 0.92f * rv.coerceAtLeast(0.3f)),
             style = Stroke(width = 3f.dp.toPx()))
 
