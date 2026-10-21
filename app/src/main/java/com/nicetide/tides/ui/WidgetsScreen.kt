@@ -32,13 +32,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -112,19 +115,37 @@ fun WidgetsScreen(modifier: Modifier = Modifier) {
     }
     LaunchedEffect(tick) {
         val mgr = GlanceAppWidgetManager(context)
+        val awm = AppWidgetManager.getInstance(context)
+        // Glance keeps state ids for widgets the launcher already deleted;
+        // getAppWidgetInfo is the authoritative host-binding check. Ghosts
+        // get their stored config wiped; launchers can also keep ZOMBIE
+        // bindings for removed widgets (system still reports them), so
+        // user-dismissed ids stay hidden until the binding really drops —
+        // for every widget class, not just the one seen today.
+        val dismissed = WidgetConfigStore.dismissedIds(context)
         suspend fun idsOf(cls: Class<out androidx.glance.appwidget.GlanceAppWidget>,
                   mini: Boolean, statDefault: String? = null,
-                  dashTemplate: String? = null) =
+                  dashTemplate: String? = null): List<WidgetEntry> =
             mgr.getGlanceIds(cls).mapNotNull { g ->
-                runCatching { mgr.getAppWidgetId(g) }.getOrNull()
-                    ?.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-                    ?.let {
-                        val cfg = WidgetConfigStore.load(context, it)
-                        WidgetEntry(it, cfg, mini,
+                val id = runCatching { mgr.getAppWidgetId(g) }.getOrNull()
+                when {
+                    id == null || id == AppWidgetManager.INVALID_APPWIDGET_ID ||
+                        awm.getAppWidgetInfo(id) == null -> {
+                        if (id != null) {
+                            WidgetConfigStore.reset(context, id)
+                            WidgetConfigStore.undismiss(context, id)
+                        }
+                        null
+                    }
+                    id in dismissed -> null
+                    else -> {
+                        val cfg = WidgetConfigStore.load(context, id)
+                        WidgetEntry(id, cfg, mini,
                             statKind = statDefault?.let { d ->
                                 cfg.statKind ?: d },
                             dashTemplate = dashTemplate)
                     }
+                }
             }
         entries = (idsOf(TideWidget::class.java, false) +
                    idsOf(TideWidgetMini::class.java, true) +
@@ -156,7 +177,7 @@ fun WidgetsScreen(modifier: Modifier = Modifier) {
             ) {
                 item { Spacer(Modifier.height(4.dp)) }
                 items(entries!!, key = { it.appWidgetId }) { e ->
-                    WidgetCard(context, repo, e)
+                    WidgetCard(context, repo, e) { tick++ }
                 }
                 item {
                     OutlinedButton(
@@ -194,8 +215,10 @@ private fun DefaultsRow(context: Context) {
 }
 
 @Composable
-private fun WidgetCard(context: Context, repo: TideRepository, entry: WidgetEntry) {
+private fun WidgetCard(context: Context, repo: TideRepository, entry: WidgetEntry,
+    onRemoved: () -> Unit) {
     val cfg = entry.config
+    var confirmRemove by remember { mutableStateOf(false) }
     val state by produceState<Pair<TideData?, Bitmap?>>(
         null to null, cfg
     ) {
@@ -348,6 +371,12 @@ private fun WidgetCard(context: Context, repo: TideRepository, entry: WidgetEntr
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                IconButton(onClick = { confirmRemove = true }) {
+                    Icon(Icons.Outlined.Delete, "Remove widget entry",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.size(4.dp))
                 OutlinedButton(onClick = {
                     context.startActivity(
                         Intent(context, TideWidgetConfigActivity::class.java)
@@ -361,6 +390,25 @@ private fun WidgetCard(context: Context, repo: TideRepository, entry: WidgetEntr
             }
         }
     }
+    if (confirmRemove) AlertDialog(
+        onDismissRequest = { confirmRemove = false },
+        title = { Text("Remove this widget entry?") },
+        text = { Text(
+            "Launchers sometimes keep a record of a widget you've removed. " +
+                "This forgets its stored settings and hides it here. If it is " +
+                "still on a home screen it keeps working — remove it there to " +
+                "delete it completely.") },
+        confirmButton = {
+            TextButton(onClick = {
+                WidgetConfigStore.dismiss(context, entry.appWidgetId)
+                confirmRemove = false
+                onRemoved()
+            }) { Text("Remove") }
+        },
+        dismissButton = {
+            TextButton(onClick = { confirmRemove = false }) { Text("Cancel") }
+        },
+    )
 }
 
 /** "High 8:42 AM · Low 3:17 PM" from the widget's own data/config. */
