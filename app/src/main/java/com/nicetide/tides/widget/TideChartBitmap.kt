@@ -130,7 +130,7 @@ object TideChartBitmap {
             val x0 = x(r.first); val x1 = x(r.last)
             val bw = x1 - x0
             if (bw <= 0f) continue
-            val f = (14f * dp / bw).coerceIn(0.02f, 0.33f)
+            val f = (8f * dp / bw).coerceIn(0.02f, 0.25f)
             val nightPaint = Paint().apply {
                 shader = LinearGradient(
                     x0, 0f, x1, 0f,
