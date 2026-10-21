@@ -22,6 +22,18 @@ object Insights {
                 .lowercase(Locale.US)
     }
 
+    /** Time with a day prefix when the instant isn't today — "by 2 am"
+     *  spoken at 2:47 am must say it's *tomorrow's* 2 am, not the hour
+     *  just passed. Window is 24 h so a crossed date is always tomorrow.
+     *  NBSP through the phrase keeps "by tomorrow 2 am" one wrap unit. */
+    private fun whenLabel(ms: Long, nowMs: Long, offset: ZoneId, tf: String): String {
+        val t = Instant.ofEpochMilli(ms).atZone(offset)
+        val today = Instant.ofEpochMilli(nowMs).atZone(offset).toLocalDate()
+        val base = fmt(ms, offset, tf)
+        return (if (t.toLocalDate() != today) "tomorrow $base" else base)
+            .replace(" ", " ")
+    }
+
     private fun hUnit(m: Double, units: String) =
         if (units == "ft") "~${(m * 3.28084).roundToInt()} ft"
         else "~%.1f m".format(Locale.US, m)
@@ -59,10 +71,10 @@ object Insights {
             val trough = waveHours.minByOrNull { it.waveHeightM!! }
             if (peak != null && peak.waveHeightM!! - nowWave >= 0.4) {
                 out += "waves build to ${hUnit(peak.waveHeightM!!, units)}" +
-                    " by ${fmt(peak.millis, offset, timeFormat)}"
+                    " by\u00A0${whenLabel(peak.millis, nowMs, offset, timeFormat)}"
             } else if (trough != null && nowWave - trough.waveHeightM!! >= 0.4) {
                 out += "waves ease to ${hUnit(trough.waveHeightM!!, units)}" +
-                    " by ${fmt(trough.millis, offset, timeFormat)}"
+                    " by\u00A0${whenLabel(trough.millis, nowMs, offset, timeFormat)}"
             }
         }
 
@@ -74,7 +86,7 @@ object Insights {
             if (wPeak != null && wPeak.windKmh!! >= nowWind * 1.5 &&
                 wPeak.windKmh!! - nowWind >= 10) {
                 out += "wind picks up to ${wUnit(wPeak.windKmh!!, units, windUnit)}" +
-                    " ~${fmt(wPeak.millis, offset, timeFormat)}"
+                    " by\u00A0${whenLabel(wPeak.millis, nowMs, offset, timeFormat)}"
             }
         }
 
@@ -83,8 +95,8 @@ object Insights {
             val wet = ahead.firstOrNull {
                 (it.precipProbPct ?: 0) >= 40 && it.millis > nowMs + 1800_000 }
             if (wet != null)
-                out += "rain likely ~${fmt(wet.millis, offset, timeFormat)}" +
-                    " (${wet.precipProbPct}%)"
+                out += "rain likely ~${whenLabel(wet.millis, nowMs, offset, timeFormat)}" +
+                    " (${wet.precipProbPct}%)"
         }
 
         return out.take(2).joinToString("  ·  ").takeIf { it.isNotBlank() }

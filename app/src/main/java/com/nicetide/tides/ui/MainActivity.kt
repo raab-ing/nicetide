@@ -361,6 +361,18 @@ fun NiceTideApp(
                                             launchSingleTop = true
                                         }
                                     },
+                                    onSolunar = {
+                                        nav.navigate("solunar") {
+                                            popUpTo(nav.graph.findStartDestination().id)
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onTables = {
+                                        nav.navigate("tables") {
+                                            popUpTo(nav.graph.findStartDestination().id)
+                                            launchSingleTop = true
+                                        }
+                                    },
                                     onOpenLocations = {
                                         nav.navigate("locations") {
                                             launchSingleTop = true }

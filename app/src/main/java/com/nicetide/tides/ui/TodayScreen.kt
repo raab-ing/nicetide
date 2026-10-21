@@ -95,6 +95,10 @@ fun TodayScreen(
     stale: Boolean = false,
     /** conditions line → Weather tab. */
     onWeather: (() -> Unit)? = null,
+    /** glance-row celestial cells → Solunar tab. */
+    onSolunar: (() -> Unit)? = null,
+    /** glance-row range cell → Tables tab. */
+    onTables: (() -> Unit)? = null,
     /** masthead title → Places. */
     onOpenLocations: (() -> Unit)? = null,
     /** night-band toggle living on the hero curve. */
@@ -338,6 +342,7 @@ fun TodayScreen(
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .onSizeChanged { overlayH = it.height }) {
         GlanceRow(day, dayRange, offset, timeFormat, units, detailsOpen,
+            onSolunar = onSolunar, onTables = onTables,
             onToggle = {
                 detailsOpen = !detailsOpen
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -392,6 +397,16 @@ private fun DayPage(
     val dayStart = date.atStartOfDay().atZone(offset).toInstant().toEpochMilli()
     val dayEnd = dayStart + 24 * 3600_000L
     val isToday = date == today
+    // one-time curve hint — persisted; retires forever once the user
+    // proves the scrub/pin gesture by actually using it (onInteract)
+    val hintPrefs = LocalContext.current.getSharedPreferences(
+        "nicetide_hints", android.content.Context.MODE_PRIVATE)
+    var curveHintSeen by remember {
+        mutableStateOf(hintPrefs.getBoolean("curve_scrub", false)) }
+    val markCurveHintSeen: () -> Unit = {
+        hintPrefs.edit().putBoolean("curve_scrub", true).apply()
+        curveHintSeen = true
+    }
     // The headline block — captured once, placed either above the curve
     // (portrait) or beside it (short/wide viewports where stacking would
     // squeeze the chart to nothing). In compact mode the display type and
@@ -484,6 +499,23 @@ private fun DayPage(
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
                 )
+                // the turn after next — planning a launch window needs the
+                // swing, not just the nearest extremum. Quiet line, same
+                // truthful values the curve labels draw.
+                if (!compact) TideMath.nextEvent(data.allEvents,
+                        it.epochMillis)?.let { after ->
+                    Text(
+                        "then " + (if (after.type == TideType.HIGH) "High"
+                            else "Low") + " " +
+                            Format.heightWithUnit(after.heightMeters, units) +
+                            " at " + Format.time(after.epochMillis, offset,
+                                timeFormat).lowercase(java.util.Locale.US),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurface
+                            .copy(alpha = 0.55f),
+                    )
+                }
             }
             // NOAA gauge reading — a measured level beside the prediction.
             // The residual is only shown when predictions are NOAA's too:
@@ -525,6 +557,13 @@ private fun DayPage(
                         .copy(alpha = 0.8f),
                 )
             }
+            // the water is an instrument — teach hold-to-scrub and tap-to-pin
+            // once, then the line retires itself after the gesture is used
+            if (!compact && !curveHintSeen) Text(
+                "hold the water to read it · tap a dot to pin it",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+            )
         } else {
             // another day — the range is the headline number
             val lo = day?.events?.minOfOrNull { it.heightMeters }
@@ -604,6 +643,7 @@ private fun DayPage(
                 topEndReserve = if (onNightToggle != null)
                     androidx.compose.ui.unit.DpSize(64.dp, 52.dp)
                 else androidx.compose.ui.unit.DpSize.Zero,
+                onInteract = markCurveHintSeen,
             )
             // night-band switch lives on the water it controls — a quiet
             // moon glyph, top-right, lit accent while shading is on
@@ -840,6 +880,10 @@ private fun GlanceRow(
     units: String,
     open: Boolean,
     onToggle: () -> Unit,
+    /** celestial cells → Solunar tab. */
+    onSolunar: (() -> Unit)? = null,
+    /** range cell → Tables tab. */
+    onTables: (() -> Unit)? = null,
 ) {
     val chevronAngle by androidx.compose.animation.core.animateFloatAsState(
         if (open) 180f else 0f,
@@ -872,7 +916,8 @@ private fun GlanceRow(
                         value = day.sunrise?.let {
                             Format.time(it, offset, timeFormat)
                                 .lowercase(java.util.Locale.US) } ?: "—",
-                        label = "Sunrise")
+                        label = "Sunrise",
+                        onClick = onSolunar, destLabel = "Solunar")
                     }
                 }
                 androidx.compose.animation.AnimatedVisibility(
@@ -890,7 +935,8 @@ private fun GlanceRow(
                         value = day.sunset?.let {
                             Format.time(it, offset, timeFormat)
                                 .lowercase(java.util.Locale.US) } ?: "—",
-                        label = "Sunset")
+                        label = "Sunset",
+                        onClick = onSolunar, destLabel = "Solunar")
                     }
                 }
                 androidx.compose.animation.AnimatedVisibility(
@@ -909,7 +955,8 @@ private fun GlanceRow(
                                 day.moonIllumination, size = 28.dp) },
                         value = day.moonIllumination?.let {
                             "${(it * 100).roundToInt()}%" } ?: "—",
-                        label = day.moonPhase?.shortName ?: "Moon")
+                        label = day.moonPhase?.shortName ?: "Moon",
+                        onClick = onSolunar, destLabel = "Solunar")
                     }
                 }
             }
@@ -920,7 +967,8 @@ private fun GlanceRow(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(28.dp)) },
                     value = Format.heightWithUnit(it, units),
-                    label = "Range")
+                    label = "Range",
+                    onClick = onTables, destLabel = "Tables")
             }
         }
         val (detSrc, detScale) = rememberPressScale()
@@ -951,11 +999,30 @@ private fun androidx.compose.foundation.layout.RowScope.GlanceCell(
     glyph: @Composable () -> Unit,
     value: String,
     label: String,
+    /** when set the cell is a deep link — same affordance family as the
+     *  conditions line's tap-to-Weather. */
+    onClick: (() -> Unit)? = null,
+    destLabel: String? = null,
 ) {
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
     val bright = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
+    val (pressSrc, pressScale) = rememberPressScale()
     Column(
-        Modifier.weight(1f).padding(vertical = 4.dp),
+        Modifier.weight(1f)
+            .graphicsLayer { scaleX = pressScale.value; scaleY = pressScale.value }
+            .clip(RoundedCornerShape(10.dp))
+            .let { m ->
+                if (onClick != null) m.clickable(
+                    pressSrc, androidx.compose.foundation.LocalIndication.current,
+                    onClick = onClick)
+                else m }
+            .let { m ->
+                if (onClick != null) m.semantics {
+                    role = androidx.compose.ui.semantics.Role.Button
+                    contentDescription = "$label $value" +
+                        (destLabel?.let { " — opens $it" } ?: "")
+                } else m }
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         glyph()
@@ -963,7 +1030,8 @@ private fun androidx.compose.foundation.layout.RowScope.GlanceCell(
         Text(value,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontSize = 19.sp, fontFeatureSettings = "tnum"),
-            color = bright, maxLines = 1, fontWeight = FontWeight.SemiBold)
+            color = bright, maxLines = 1, fontWeight = FontWeight.SemiBold,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         Text(label,
             style = MaterialTheme.typography.labelMedium,
             color = dim, maxLines = 1,
@@ -1219,7 +1287,8 @@ private fun OceanMasthead(
                 meta,
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontFeatureSettings = "tnum"),
-                color = dim.copy(alpha = 0.55f),
+                color = if (stale) Color(TideTokens.WARNING)
+                    else dim.copy(alpha = 0.55f),
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
@@ -1296,11 +1365,14 @@ private fun OceanMasthead(
                 modifier = Modifier.size(20.dp),
             )
         }
+        // the widgets already tint stale provenance amber — the screen that
+        // matters most should not whisper "Offline" at plain-text alpha
         if (meta.isNotEmpty()) Text(
             meta,
             style = MaterialTheme.typography.labelLarge.copy(
                 fontFeatureSettings = "tnum"),
-            color = dim.copy(alpha = 0.55f),
+            color = if (stale) Color(TideTokens.WARNING)
+                else dim.copy(alpha = 0.55f),
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )

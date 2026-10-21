@@ -112,6 +112,9 @@ fun MiniCurve(
      *  night-band toggle): extrema labels that would rise into it clamp
      *  their center left of its edge instead of drawing underneath. */
     topEndReserve: DpSize = DpSize.Zero,
+    /** Fired once the pointer commits to a scrub or a pin — Today uses it
+     *  to retire its first-run hint only after the gesture is proven. */
+    onInteract: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val palette = LocalTidePalette.current
@@ -230,6 +233,7 @@ fun MiniCurve(
             if (settled == null && !tap) scrubbing = true   // held still → scrub
             var moved = false
             if (scrubbing) {
+                onInteract?.invoke()
                 scrub = (down.position.x / size.width).coerceIn(0f, 1f)
                 while (true) {
                     val ev = awaitPointerEvent()
@@ -263,8 +267,10 @@ fun MiniCurve(
                 } else {
                     pinned = hit
                 }
-                if (hit != null)
+                if (hit != null) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onInteract?.invoke()
+                }
             }
         }
     } else Modifier
