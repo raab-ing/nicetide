@@ -199,6 +199,11 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
         repo.pushRecent(loc)
         _state.update { it.copy(location = loc, loading = true, data = null,
             recents = repo.recentLocations, observedSeries = emptyList()) }
+        // app-following widgets flip to the new station immediately — their
+        // own getTides() call serves the disk cache while the fresh fetch
+        // runs; without this the old station's frame stays up for the whole
+        // fetch (or until the next worker tick when the fetch fails)
+        repaintWidgets()
         viewModelScope.launch {
             // disk cache paints instantly while the network fetch runs —
             // a station the user visited before never shows a spinner
@@ -215,16 +220,17 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
                         error = repo.lastRefreshError) }
                     // widgets following "app location" repaint with the new
                     // station; per-station widgets are untouched by it
-                    runCatching {
-                        com.nicetide.tides.widget.WidgetUpdateWorker
-                            .updateAll(getApplication())
-                    }
+                    repaintWidgets()
                 }
                 .onFailure { e ->
                     _state.update { s -> s.copy(loading = false, refreshing = false,
                         error = if (e is TideRepository.TideParseException)
                             "The tide source changed format — showing nothing until it can be read again"
                         else e.message ?: "Failed to load tides") }
+                    // the failed fetch must still drop the old station's
+                    // frame — widgets repaint to the new station's cache or
+                    // their honest empty state rather than a ghost location
+                    repaintWidgets()
                 }
         }
     }
