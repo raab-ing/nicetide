@@ -52,6 +52,7 @@ object TideChartBitmap {
         offset: ZoneId,
         config: WidgetConfig,
         dateFormat: String = "us",
+        labels: Boolean = true,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -71,8 +72,12 @@ object TideChartBitmap {
         val labelColor = config.resolvedText.toInt()
 
         val padL = 2f * dp
-        val padB = (15f * dp * fs).coerceAtMost(heightPx * 0.16f)
-        val padT = (22f * dp * fs).coerceAtMost(heightPx * 0.22f)
+        // label-free renders (the notification's collapsed wave) reclaim the
+        // text margins so the curve fills nearly the whole strip height
+        val padB = if (labels)
+            (15f * dp * fs).coerceAtMost(heightPx * 0.16f) else 4f * dp
+        val padT = if (labels)
+            (22f * dp * fs).coerceAtMost(heightPx * 0.22f) else 4f * dp
         val chartW = widthPx - padL
         val chartH = heightPx - padT - padB
         if (chartW <= 0 || chartH <= 0) return bmp
@@ -143,7 +148,7 @@ object TideChartBitmap {
             if (t0 >= fromMillis && x0 <= widthPx) {
                 c.drawLine(x0, padT, x0, padT + chartH, dayDivPaint)
             }
-            if (t0 + 24 * 3600_000 > fromMillis && t0 < toMillis) {
+            if (labels && t0 + 24 * 3600_000 > fromMillis && t0 < toMillis) {
                 val cx = (x(maxOf(t0, fromMillis)) + x(minOf(t0 + 24 * 3600_000, toMillis))) / 2
                 val label = d.format(dayFmt)
                 // bottom-corner labels must clear the widget's rounded corners
@@ -162,12 +167,14 @@ object TideChartBitmap {
             val ty = y(tv)
             if (ty in padT..(padT + chartH)) {
                 c.drawLine(padL, ty, widthPx.toFloat(), ty, gridPaint)
-                var txt = if (kotlin.math.abs(tv) < 0.005) "0"
-                else String.format(Locale.US, "%.1f", tv)
-                // unit on the topmost tick so the axis reads "16.1 ft" etc.
-                if (kotlin.math.abs(tv - topTick) < 0.0001)
-                    txt += if (units == "ft") " ft" else " m"
-                c.drawText(txt, padL + 3f * dp, ty - 1.5f * dp, labelPaint)
+                if (labels) {
+                    var txt = if (kotlin.math.abs(tv) < 0.005) "0"
+                    else String.format(Locale.US, "%.1f", tv)
+                    // unit on the topmost tick so the axis reads "16.1 ft" etc.
+                    if (kotlin.math.abs(tv - topTick) < 0.0001)
+                        txt += if (units == "ft") " ft" else " m"
+                    c.drawText(txt, padL + 3f * dp, ty - 1.5f * dp, labelPaint)
+                }
             }
             tv += step
         }
@@ -203,25 +210,27 @@ object TideChartBitmap {
                 if (e.epochMillis < fromMillis || e.epochMillis > toMillis) continue
                 val ex = x(e.epochMillis)
                 val ey = y(e.heightMeters * unitFactor)
-                val tStr = Instant.ofEpochMilli(e.epochMillis).atZone(offset).format(hourFmt)
-                val hStr = String.format(Locale.US, "%.1f", e.heightMeters * unitFactor)
-                val halfW = extPaint.measureText(tStr) / 2 + 6f * dp
-                var lx = ex.coerceIn(padL + halfW, widthPx - halfW)
-                if (!nx.isNaN() && kotlin.math.abs(lx - nx) < halfW + 6f * dp) {
-                    lx = if (lx >= nx) nx + halfW + 6f * dp else nx - halfW - 6f * dp
-                    lx = lx.coerceIn(padL + halfW, widthPx - halfW)
+                if (labels) {
+                    val tStr = Instant.ofEpochMilli(e.epochMillis).atZone(offset).format(hourFmt)
+                    val hStr = String.format(Locale.US, "%.1f", e.heightMeters * unitFactor)
+                    val halfW = extPaint.measureText(tStr) / 2 + 6f * dp
+                    var lx = ex.coerceIn(padL + halfW, widthPx - halfW)
+                    if (!nx.isNaN() && kotlin.math.abs(lx - nx) < halfW + 6f * dp) {
+                        lx = if (lx >= nx) nx + halfW + 6f * dp else nx - halfW - 6f * dp
+                        lx = lx.coerceIn(padL + halfW, widthPx - halfW)
+                    }
+                    var ty = if (e.type == TideType.HIGH) ey - 10f * dp else ey + 18f * dp
+                    // keep the two-line label above the day-label band
+                    val maxBaseline = padT + chartH - 10f * dp * fs - 2f * dp
+                    if (ty > maxBaseline) {
+                        ty = ey - 10f * dp // flip above the point like a high label
+                        if (ty - 8f * dp < padT) ty = maxBaseline
+                    }
+                    // and never clip off the top of the bitmap
+                    ty = ty.coerceAtLeast(9f * dp * fs)
+                    c.drawText(tStr, lx, ty, extPaint)
+                    c.drawText(hStr, lx, ty + 10f * dp * fs, labelPaint)
                 }
-                var ty = if (e.type == TideType.HIGH) ey - 10f * dp else ey + 18f * dp
-                // keep the two-line label above the day-label band
-                val maxBaseline = padT + chartH - 10f * dp * fs - 2f * dp
-                if (ty > maxBaseline) {
-                    ty = ey - 10f * dp // flip above the point like a high label
-                    if (ty - 8f * dp < padT) ty = maxBaseline
-                }
-                // and never clip off the top of the bitmap
-                ty = ty.coerceAtLeast(9f * dp * fs)
-                c.drawText(tStr, lx, ty, extPaint)
-                c.drawText(hStr, lx, ty + 10f * dp * fs, labelPaint)
                 c.drawCircle(ex, ey, 2.5f * dp, extPaint)
             }
         }
