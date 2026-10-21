@@ -67,6 +67,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,7 +78,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
@@ -1126,8 +1131,12 @@ private fun FloatingNav(route: String?, hasTides: Boolean,
     ).filter { hasTides || it.route !in TIDE_ROUTES }
     val selectedIndex = dests.indexOfFirst { it.route == route }
         .takeIf { it >= 0 } ?: 0
+    // finger-scrub across the bar: haptic tick + icon pop per button crossed,
+    // capsule chases the finger, release commits the navigation
+    val haptics = LocalHapticFeedback.current
+    var hoverIndex by remember { mutableIntStateOf(-1) }
     val animIndex by animateFloatAsState(
-        selectedIndex.toFloat(),
+        (if (hoverIndex >= 0) hoverIndex else selectedIndex).toFloat(),
         motionSpec(spring(dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow)),
         label = "navIndicator",
@@ -1158,8 +1167,27 @@ private fun FloatingNav(route: String?, hasTides: Boolean,
                             RoundedCornerShape(22.dp),
                         )
                 )
-                Column(Modifier.fillMaxSize()) {
-                    for (d in dests) {
+                Column(
+                    Modifier.fillMaxSize().pointerInput(dests.map { it.route }) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (hoverIndex >= 0)
+                                    onNavigate(dests[hoverIndex].route)
+                                hoverIndex = -1
+                            },
+                            onDragCancel = { hoverIndex = -1 },
+                        ) { change, _ ->
+                            val i = (change.position.y /
+                                (size.height.toFloat() / dests.size))
+                                .toInt().coerceIn(0, dests.size - 1)
+                            if (i != hoverIndex) {
+                                hoverIndex = i
+                                haptics.performHapticFeedback(
+                                    HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                    }) {
+                    for ((idx, d) in dests.withIndex()) {
                         val selected = route == d.route ||
                             (route == null && d.route == "today")
                         val tint by animateColorAsState(
@@ -1168,6 +1196,9 @@ private fun FloatingNav(route: String?, hasTides: Boolean,
                             motionSpec(spring()),
                             label = "navTint",
                         )
+                        val hoverAmt by animateFloatAsState(
+                            if (idx == hoverIndex) 1f else 0f,
+                            motionSpec(spring()), label = "navHover")
                         val (itemSrc, itemScale) = rememberPressScale()
                         Column(
                             Modifier
@@ -1184,7 +1215,12 @@ private fun FloatingNav(route: String?, hasTides: Boolean,
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Icon(d.icon, contentDescription = null,
-                                tint = tint, modifier = Modifier.size(20.dp))
+                                tint = androidx.compose.ui.graphics.lerp(
+                                    tint, MaterialTheme.colorScheme.primary,
+                                    hoverAmt),
+                                modifier = Modifier.size(20.dp).graphicsLayer {
+                                    scaleX = 1f + 0.35f * hoverAmt
+                                    scaleY = scaleX })
                             Spacer(Modifier.height(2.dp))
                             val labelStyle = MaterialTheme.typography.labelSmall
                                 .let {
@@ -1234,8 +1270,27 @@ private fun FloatingNav(route: String?, hasTides: Boolean,
                         RoundedCornerShape(22.dp),
                     )
             )
-            Row(Modifier.fillMaxSize()) {
-                for (d in dests) {
+            Row(
+                Modifier.fillMaxSize().pointerInput(dests.map { it.route }) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            if (hoverIndex >= 0)
+                                onNavigate(dests[hoverIndex].route)
+                            hoverIndex = -1
+                        },
+                        onDragCancel = { hoverIndex = -1 },
+                    ) { change, _ ->
+                        val i = (change.position.x /
+                            (size.width.toFloat() / dests.size))
+                            .toInt().coerceIn(0, dests.size - 1)
+                        if (i != hoverIndex) {
+                            hoverIndex = i
+                            haptics.performHapticFeedback(
+                                HapticFeedbackType.TextHandleMove)
+                        }
+                    }
+                }) {
+                for ((idx, d) in dests.withIndex()) {
                     val selected = route == d.route || (route == null && d.route == "today")
                     val tint by animateColorAsState(
                         if (selected) MaterialTheme.colorScheme.primary
@@ -1243,6 +1298,9 @@ private fun FloatingNav(route: String?, hasTides: Boolean,
                         motionSpec(spring()),
                         label = "navTint",
                     )
+                    val hoverAmt by animateFloatAsState(
+                        if (idx == hoverIndex) 1f else 0f,
+                        motionSpec(spring()), label = "navHover")
                     val (itemSrc, itemScale) = rememberPressScale()
                     Column(
                         Modifier
@@ -1257,7 +1315,13 @@ private fun FloatingNav(route: String?, hasTides: Boolean,
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(d.icon, contentDescription = null,
-                            tint = tint, modifier = Modifier.size(20.dp))
+                            tint = androidx.compose.ui.graphics.lerp(
+                                tint, MaterialTheme.colorScheme.primary,
+                                hoverAmt),
+                            modifier = Modifier.size(20.dp).graphicsLayer {
+                                scaleX = 1f + 0.35f * hoverAmt
+                                scaleY = scaleX
+                                translationY = -2.5.dp.toPx() * hoverAmt })
                         Spacer(Modifier.height(2.dp))
                         // six labels share ~64dp each — they can't honor the
                         // full font scale without truncating, so growth is
