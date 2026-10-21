@@ -40,6 +40,13 @@ object TideParser {
     private val shortDateFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.US)
 
+    // the catalog/page glues a comma-grouped population ("Horta 6,572") or
+    // a bare numeric id onto some place names — real coastal names never
+    // end in a grouped number, so the tail is safe to drop
+    private val trailingId = Regex("""\s+\d{1,3}(,\d{3})+$|\s+\(?\d{4,}\)?$""")
+    internal fun cleanPlaceName(name: String): String =
+        name.replace(trailingId, "").trim().ifBlank { name.trim() }
+
     // ---------------------------------------------------------------
     // Tide page
     // ---------------------------------------------------------------
@@ -53,11 +60,11 @@ object TideParser {
             ?: 0.0
         val offset = ZoneOffset.ofTotalSeconds((offsetHours * 3600).toInt())
 
-        val locationName = doc.selectFirst(".tide-header__title")?.text()
+        val locationName = (doc.selectFirst(".tide-header__title")?.text()
             ?.removePrefix("Today's tide times for ")?.trim()
             ?: doc.selectFirst("h1.title")?.text()
                 ?.removePrefix("Tide Times for ")?.trim()
-            ?: slug
+            ?: slug).let(::cleanPlaceName)
 
         val days = mutableListOf<DayTides>()
 
@@ -312,7 +319,7 @@ object TideParser {
                 val slug = a.attr("href")
                     .removePrefix("/locations/")
                     .removeSuffix("/tides/latest")
-                val name = a.text().trim()
+                val name = cleanPlaceName(a.text().trim())
                 if (slug.isBlank() || name.isBlank()) null
                 else TideLocation(slug, name, country)
             }

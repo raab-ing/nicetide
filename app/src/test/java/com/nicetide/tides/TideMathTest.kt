@@ -149,13 +149,58 @@ class TideMathTest {
 
     @Test
     fun nightIntervalsClampToWindow() {
+        val zone = java.time.ZoneOffset.UTC
+        fun t(date: String, h: Int) = java.time.LocalDate.parse(date)
+            .atTime(h, 0).toInstant(zone).toEpochMilli()
         val days = listOf(
-            DayTides("2026-06-01", emptyList(), sunrise = 100L, sunset = 500L),
-            DayTides("2026-06-02", emptyList(), sunrise = 900L, sunset = 1300L),
+            DayTides("2026-06-01", emptyList(),
+                sunrise = t("2026-06-01", 6), sunset = t("2026-06-01", 20)),
+            DayTides("2026-06-02", emptyList(),
+                sunrise = t("2026-06-02", 6), sunset = t("2026-06-02", 20)),
         )
-        val nights = TideMath.nightIntervals(days, 0L, 1000L)
-        assertEquals(1, nights.size)
-        assertEquals(500L..900L, nights[0])
+        val nights = TideMath.nightIntervals(
+            days, t("2026-06-01", 0), t("2026-06-03", 0), zone)
+        assertEquals(3, nights.size)
+        assertEquals(t("2026-06-01", 0)..t("2026-06-01", 6), nights[0])
+        // day1's dusk merges with day2's dawn at the midnight seam —
+        // one continuous night, not a feathered gap
+        assertEquals(t("2026-06-01", 20)..t("2026-06-02", 6), nights[1])
+        assertEquals(t("2026-06-02", 20)..t("2026-06-03", 0), nights[2])
+    }
+
+    @Test
+    fun nightIntervalsFirstDayKeepsDawn() {
+        // regression: the window's first day has no yesterday to borrow —
+        // its midnight→sunrise band must still render
+        val zone = java.time.ZoneOffset.UTC
+        fun t(date: String, h: Int) = java.time.LocalDate.parse(date)
+            .atTime(h, 0).toInstant(zone).toEpochMilli()
+        val days = listOf(
+            DayTides("2026-06-01", emptyList(),
+                sunrise = t("2026-06-01", 6), sunset = t("2026-06-01", 20)),
+        )
+        val nights = TideMath.nightIntervals(
+            days, t("2026-06-01", 0), t("2026-06-02", 0), zone)
+        assertEquals(2, nights.size)
+        assertEquals(t("2026-06-01", 0)..t("2026-06-01", 6), nights[0])
+        assertEquals(t("2026-06-01", 20)..t("2026-06-02", 0), nights[1])
+    }
+
+    @Test
+    fun nightIntervalsSkipsDaysWithoutSunTimes() {
+        // polar coverage gaps produce no band rather than a fabricated one
+        val zone = java.time.ZoneOffset.UTC
+        fun t(date: String, h: Int) = java.time.LocalDate.parse(date)
+            .atTime(h, 0).toInstant(zone).toEpochMilli()
+        val days = listOf(
+            DayTides("2026-06-01", emptyList()),
+            DayTides("2026-06-02", emptyList(),
+                sunrise = t("2026-06-02", 6), sunset = t("2026-06-02", 20)),
+        )
+        val nights = TideMath.nightIntervals(
+            days, t("2026-06-01", 0), t("2026-06-03", 0), zone)
+        assertEquals(2, nights.size)
+        assertEquals(t("2026-06-02", 0)..t("2026-06-02", 6), nights[0])
     }
 
     @Test
