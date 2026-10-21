@@ -39,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nicetide.tides.data.HarmonicFit
@@ -107,6 +108,10 @@ fun MiniCurve(
      *  the fill, night bands and shimmer run through it to the canvas
      *  bottom — the sea reaches the window's edge, not the label band. */
     bottomReserve: Dp = 0.dp,
+    /** Rect at the canvas's top-right owned by an overlay (Today's
+     *  night-band toggle): extrema labels that would rise into it clamp
+     *  their center left of its edge instead of drawing underneath. */
+    topEndReserve: DpSize = DpSize.Zero,
 ) {
     val cs = MaterialTheme.colorScheme
     val palette = LocalTidePalette.current
@@ -440,10 +445,22 @@ fun MiniCurve(
             val hStr = Format.height(e.heightMeters, units)
             // clamp by actual text width so edge extrema labels stay inside
             // — margin is dp so the rounded card corner can't clip a glyph
-            val edgePad = 10.dp.toPx()
+            val edgePad = 14.dp.toPx()
             val tw = if (labelDensity == "compact") hp.measureText(hStr)
                 else maxOf(tp.measureText(timeStr), hp.measureText(hStr))
-            val lx = ex.coerceIn(tw / 2 + edgePad, w - tw / 2 - edgePad)
+            // a high's stack rises above the dot — if it would reach the
+            // reserved top-right corner, clamp the center left of it
+            val resW = topEndReserve.width.toPx()
+            val resH = topEndReserve.height.toPx()
+            val stackTop = when {
+                !high -> ey + dotR + dotGap
+                labelDensity == "full" -> ey - dotR - dotGap - hp.descent() +
+                    hp.ascent() - tp.descent() - lineGap + tp.ascent()
+                else -> ey - dotR - dotGap - hp.descent() + hp.ascent()
+            }
+            val rightCap = if (resW > 0f && stackTop < resH)
+                w - resW - tw / 2 - edgePad else w - tw / 2 - edgePad
+            val lx = ex.coerceIn(tw / 2 + edgePad, rightCap)
             fun track(str: String, p: android.graphics.Paint, cx: Float,
                 baseline: Float) {
                 val half = p.measureText(str) / 2f
