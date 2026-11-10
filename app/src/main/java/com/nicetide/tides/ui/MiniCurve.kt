@@ -730,6 +730,31 @@ fun MiniCurve(
                 // patrol stays on open water, not under the glance row
                 val seabedY = h - bottomReserve.toPx() -
                     with(density) { 11.dp.toPx() }
+                // sandbar under the patrol — a soft dune mound with
+                // seeded speckles so his strip reads as sand, not water
+                val sandC = Color(0xFFD9B77A)
+                val sandTop = seabedY - with(density) { 1.dp.toPx() }
+                val sandH = with(density) { 13.dp.toPx() }
+                drawOval(
+                    Brush.radialGradient(
+                        0f to sandC.copy(alpha = 0.26f * labelA),
+                        0.7f to sandC.copy(alpha = 0.10f * labelA),
+                        1f to Color.Transparent,
+                        center = Offset(w / 2f, sandTop + sandH * 0.3f),
+                        radius = w * 0.55f),
+                    topLeft = Offset(w * 0.02f, sandTop),
+                    size = androidx.compose.ui.geometry.Size(
+                        w * 0.96f, sandH))
+                for (i in 0..7) {
+                    val h1 = hash01(i, 11)
+                    val h2 = hash01(i, 37)
+                    drawCircle(
+                        sandC.copy(alpha =
+                            (0.10f + h2 * 0.16f) * labelA),
+                        with(density) { (0.8f + h1 * 1.2f).dp.toPx() },
+                        Offset(w * (0.05f + h1 * 0.9f),
+                            sandTop + sandH * (0.25f + h2 * 0.5f)))
+                }
                 drawCrab(Offset(cx, seabedY + scurry -
                     scratch * with(density) { 0.8.dp.toPx() }),
                     dir, density, crabColor.copy(alpha = labelA),

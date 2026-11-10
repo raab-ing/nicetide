@@ -332,9 +332,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMiniSun(
     w: Float, h: Float, px: Float, phase: Float,
     glow: Color, ray: Color, full: Boolean = false,
 ) {
-    val gc = if (full) Offset(w * 0.86f, -h * 0.04f)
+    val gc = if (full) Offset(w * 0.93f, -h * 0.05f)
         else Offset(w * 0.82f, h * 0.10f)
-    val gr = (if (full) minOf(w, h) * 0.85f else minOf(w, h) * 0.48f)
+    val gr = (if (full) minOf(w, h) * 0.90f else minOf(w, h) * 0.48f)
     // Multi-stop atmospheric bloom
     drawCircle(
         Brush.radialGradient(
