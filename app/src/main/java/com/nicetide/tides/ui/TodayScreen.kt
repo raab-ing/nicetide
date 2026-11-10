@@ -1076,7 +1076,8 @@ private fun GlanceRow(
         Modifier.padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).padding(start = 14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             if (day != null) {
                 val divider = @Composable {
                     androidx.compose.material3.VerticalDivider(

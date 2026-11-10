@@ -90,6 +90,11 @@ internal fun DrawScope.drawCrab(
     val fx = center.x + dir * 5.4f * s
     drawCircle(color, 1.7f * s, Offset(fx, center.y - 3.5f * s))
     drawCircle(color, 1.35f * s, Offset(fx + dir * 1.8f * s, center.y - 4.7f * s))
+    // second claw on the trailing side — a touch smaller, the way a real
+    // shore crab's pair reads
+    val bx = center.x - dir * 5f * s
+    drawCircle(color, 1.35f * s, Offset(bx, center.y - 3.3f * s))
+    drawCircle(color, 1.05f * s, Offset(bx - dir * 1.5f * s, center.y - 4.2f * s))
     drawLine(color,
         Offset(center.x - 1.5f * s, center.y - 3f * s),
         Offset(center.x - 1.5f * s, center.y - 4.7f * s), lw * 0.8f)
