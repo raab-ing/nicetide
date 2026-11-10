@@ -50,6 +50,8 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
         val tempUnit: String = "auto",
         val distUnit: String = "auto",
         val pressureUnit: String = "auto",
+        /** Live map marker metric — "temp" | "wind" | "gust" | "humidity". */
+        val liveMapMetric: String = "temp",
         val dateFormat: String = "us",
         val chartGrid: Boolean = true,
         val chartLabels: String = "full",
@@ -101,6 +103,7 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
             tempUnit = repo.tempUnit,
             distUnit = repo.distUnit,
             pressureUnit = repo.pressureUnit,
+            liveMapMetric = repo.liveMapMetric,
             dateFormat = repo.dateFormat,
             chartGrid = repo.chartGrid,
             chartLabels = repo.chartLabels,
@@ -345,6 +348,11 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
         repo.tempUnit = v
         _state.update { it.copy(tempUnit = v) }
         repaintWidgets()
+    }
+
+    fun setLiveMapMetric(v: String) {
+        repo.liveMapMetric = v
+        _state.update { it.copy(liveMapMetric = v) }
     }
 
     fun setDistUnit(v: String) {

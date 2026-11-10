@@ -50,7 +50,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -79,6 +82,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -97,6 +101,9 @@ fun WonderMapScreen(
     tempUnit: String = "auto",
     distUnit: String = "auto",
     pressureUnit: String = "auto",
+    /** which obs field the markers show — "temp" | "wind" | "gust" | "humidity" */
+    metric: String = "temp",
+    onMetric: (String) -> Unit = {},
     timeFormat: String,
     offset: java.time.ZoneId,
     loadStations: suspend (Double, Double) -> List<Wunderground.PwsStation>,
@@ -124,18 +131,54 @@ fun WonderMapScreen(
         value = loadStations(lat, lon)
     }
     val obsMap = remember { mutableStateMapOf<String, Wunderground.PwsObs>() }
+    // arrival clock per station so fresh markers fade in instead of popping
+    val obsArrived = remember { mutableStateMapOf<String, Long>() }
     var obsLoaded by remember { mutableStateOf(false) }
+    var obsTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(stations) {
         val list = stations ?: return@LaunchedEffect
         obsLoaded = false
         coroutineScope {
             list.map { st ->
                 async(Dispatchers.IO) {
-                    loadObs(st.id)?.let { obsMap[st.id] = it }
+                    loadObs(st.id)?.let {
+                        obsMap[st.id] = it
+                        obsArrived[st.id] =
+                            android.os.SystemClock.uptimeMillis()
+                    }
                 }
             }.awaitAll()
         }
         obsLoaded = true
+    }
+    // keep ticking while any marker is still inside its ~420ms fade-in —
+    // the loop exits as soon as the youngest arrival ages out
+    LaunchedEffect(obsMap.size) {
+        while (obsArrived.values.any {
+            android.os.SystemClock.uptimeMillis() - it < 480 }) {
+            androidx.compose.runtime.withFrameNanos { }
+            obsTick++
+        }
+    }
+
+    // per-station (value, label) for the displayed metric — computed once
+    // per obs/metric change so the draw loop stays allocation-free. WU
+    // flags every station + reading with qcStatus (1 = passing) and a
+    // lone sensor reporting -33° next to nine stations at 27° is junk,
+    // not weather — the median check drops those outliers.
+    val metricFields = remember(obsMap.size, stations, metric, units,
+        windUnit, tempUnit) {
+        val qcOk = (stations ?: emptyList())
+            .filter { it.qcStatus == -1 || it.qcStatus == 1 }
+            .mapTo(mutableSetOf()) { it.id }
+        val temps = obsMap.values.mapNotNull { o ->
+            o.tempC?.takeIf { it in -45.0..55.0 && o.stationId in qcOk }
+        }.sorted()
+        val median = temps.takeIf { it.size >= 4 }?.let { it[it.size / 2] }
+        obsMap.mapValues { (id, o) ->
+            if (id !in qcOk || (o.qcStatus != -1 && o.qcStatus != 1)) null
+            else pwsMetricField(o, metric, units, windUnit, tempUnit, median)
+        }
     }
 
     // dead markers — stations with no usable reading draw as gray dots,
@@ -144,10 +187,11 @@ fun WonderMapScreen(
     // Everything shows until obs finish so the map isn't empty while the
     // network round-trips.
     var showEmpty by remember { mutableStateOf(false) }
-    val visibleStations = remember(stations, obsMap.size, obsLoaded, showEmpty) {
+    val visibleStations = remember(stations, obsMap.size, obsLoaded,
+        showEmpty, metricFields) {
         val list = stations ?: emptyList()
         if (!obsLoaded || showEmpty) list
-        else list.filter { obsMap[it.id]?.tempC != null }
+        else list.filter { metricFields[it.id] != null }
     }
 
     var zInt by remember { mutableIntStateOf(11) }
@@ -269,14 +313,19 @@ fun WonderMapScreen(
         }
     }
 
-    fun tempColor(c: Double): Color = when {
-        c <= 0 -> Color(0xFF5E9CF5)
-        c <= 10 -> Color(0xFF43C6DB)
-        c <= 18 -> Color(0xFF4CC38A)
-        c <= 26 -> Color(0xFFF5B84C)
-        c <= 33 -> Color(0xFFF0734F)
-        else -> Color(0xFFE5484D)
+    val accent = MaterialTheme.colorScheme.primary
+    // label placement order — the selected station always wins, then
+    // nearest-to-viewport-center first so clustered labels declutter to
+    // the stations you're actually looking at
+    val drawOrder = remember(visibleStations, selectedId, cx, cy) {
+        visibleStations.sortedWith(
+            compareByDescending<Wunderground.PwsStation> {
+                it.id == selectedId }.thenBy {
+                val dx = MapTiles.lonToX(it.lon, zInt) - cx
+                val dy = MapTiles.latToY(it.lat, zInt) - cy
+                dx * dx + dy * dy })
     }
+    val placedPills = remember { ArrayList<Rect>() }
 
     Column(Modifier.fillMaxSize()
         .padding(horizontal = TideSpace.ScreenEdge, vertical = 8.dp)) {
@@ -292,13 +341,7 @@ fun WonderMapScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
-                // tile usage requires crediting OSM, not just the obs source
-                Text(
-                    "Weather Underground · Map © OSM",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                        .copy(alpha = 0.7f),
-                )
+                Spacer(Modifier.weight(1f))
             }
             Text(
                 when (val s = stations) {
@@ -316,6 +359,14 @@ fun WonderMapScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // metric picker — switches every marker's value + color ramp
+            Row(Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((id, lbl) in listOf("temp" to "Temp", "wind" to "Wind",
+                    "gust" to "Gusts", "humidity" to "Humidity")) {
+                    LayerChip(lbl, metric == id) { onMetric(id) }
+                }
+            }
         }
 
         Box(
@@ -417,8 +468,16 @@ fun WonderMapScreen(
                     }
                 }
 
-                // PWS markers — temp-colored dot + white ring, label when obs
-                for (st in visibleStations) {
+                // PWS markers — metric-colored dot + white ring, value in a
+                // dark glass pill floating above the dot. Pills declutter
+                // (nearest-to-center wins) instead of overprinting; stale
+                // stations dim, fresh ones fade in.
+                @Suppress("UNUSED_EXPRESSION") obsTick
+                val nowMs = System.currentTimeMillis()
+                placedPills.clear()
+                val pillFill = Color(0xC2142038)
+                val pillShadow = Color(0x38000000)
+                for (st in drawOrder) {
                     val gx = w / 2f +
                         ((MapTiles.lonToX(st.lon, zInt) - cx) * ts).toFloat()
                     val gy = h / 2f +
@@ -426,25 +485,52 @@ fun WonderMapScreen(
                     if (gx < -40 || gx > w + 40 || gy < -40 || gy > h + 40) continue
                     val obs = obsMap[st.id]
                     val sel = st.id == selectedId
-                    val base = obs?.tempC?.let { tempColor(it) }
+                    val field = metricFields[st.id]
+                    val stale = obs != null &&
+                        nowMs - obs.epochMillis > 7_200_000L
+                    val fade = obsArrived[st.id]?.let {
+                        ((android.os.SystemClock.uptimeMillis() - it) / 420f)
+                            .coerceIn(0f, 1f) } ?: 1f
+                    val mA = fade * (if (stale) 0.55f else 1f)
+                    val base = field?.let { pwsMetricColor(metric, it.first) }
                         ?: Color(0xFF8EA6BC)
                     val rOuter = with(density) { (if (sel) 17 else 13).dp.toPx() }
                     val rInner = with(density) { (if (sel) 13 else 10).dp.toPx() }
-                    drawCircle(Color.White.copy(alpha = 0.95f), rOuter,
+                    drawCircle(Color.White.copy(alpha = 0.95f * mA), rOuter,
                         Offset(gx, gy))
-                    drawCircle(base, rInner, Offset(gx, gy))
-                    obs?.tempC?.let { c ->
-                        val txt = Format.temp(c, units, tempUnit)
+                    drawCircle(base.copy(alpha = mA), rInner, Offset(gx, gy))
+                    field?.let { (_, txt) ->
                         labelPaint.textSize = with(density) { 11.sp.toPx() }
-                        labelPaint.color = Color(0xFFEAF6FD).toArgb()
-                        // soft halo under the label; stations bleeding past
-                        // the viewport edge still get a fully-readable label
-                        labelPaint.setShadowLayer(6f, 0f, 0f, 0x90000000)
-                        val halfTxt = labelPaint.measureText(txt) / 2f +
-                            with(density) { 6.dp.toPx() }
+                        labelPaint.color = Color(0xFFF2F7FA).toArgb()
+                        val padX = with(density) { 7.dp.toPx() }
+                        val pillH = with(density) { 18.dp.toPx() }
+                        val halfPill = labelPaint.measureText(txt) / 2f + padX
+                        val pcx = gx.coerceIn(halfPill + 2f, w - halfPill - 2f)
+                        val pcy = gy - rOuter -
+                            with(density) { 6.dp.toPx() } - pillH / 2f
+                        val rect = Rect(pcx - halfPill, pcy - pillH / 2f,
+                            pcx + halfPill, pcy + pillH / 2f)
+                        if (!sel && placedPills.any { it.overlaps(rect) })
+                            return@let
+                        placedPills += rect
+                        drawRoundRect(pillShadow,
+                            topLeft = Offset(rect.left,
+                                rect.top + 1.5f * density.density),
+                            size = Size(rect.width, rect.height),
+                            cornerRadius = CornerRadius(pillH / 2f))
+                        drawRoundRect(pillFill.copy(alpha = pillFill.alpha * mA),
+                            topLeft = Offset(rect.left, rect.top),
+                            size = Size(rect.width, rect.height),
+                            cornerRadius = CornerRadius(pillH / 2f))
+                        if (sel) drawRoundRect(accent.copy(alpha = mA),
+                            topLeft = Offset(rect.left, rect.top),
+                            size = Size(rect.width, rect.height),
+                            cornerRadius = CornerRadius(pillH / 2f),
+                            style = Stroke(with(density) { 1.dp.toPx() }))
+                        val fm = labelPaint.fontMetrics
+                        labelPaint.alpha = (255 * mA).toInt()
                         drawContext.canvas.nativeCanvas.drawText(
-                            txt, gx.coerceIn(halfTxt, w - halfTxt),
-                            gy - rOuter - with(density) { 4.dp.toPx() },
+                            txt, pcx, pcy - (fm.ascent + fm.descent) / 2f,
                             labelPaint)
                     }
                 }
@@ -474,7 +560,7 @@ fun WonderMapScreen(
                 Modifier.align(Alignment.CenterEnd).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                Surface(color = glassColor(),
                     shape = RoundedCornerShape(10.dp), border = glassBorder()) {
                     IconButton(onClick = { zoomBy(1) },
                         modifier = Modifier.size(48.dp)) {
@@ -482,7 +568,7 @@ fun WonderMapScreen(
                             tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
-                Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                Surface(color = glassColor(),
                     shape = RoundedCornerShape(10.dp), border = glassBorder()) {
                     IconButton(onClick = { zoomBy(-1) },
                         modifier = Modifier.size(48.dp)) {
@@ -492,7 +578,7 @@ fun WonderMapScreen(
                 }
                 Surface(
                     color = if (!showEmpty) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        else glassColor(),
                     shape = RoundedCornerShape(10.dp), border = glassBorder()) {
                     IconButton(onClick = { showEmpty = !showEmpty },
                         modifier = Modifier.size(48.dp)) {
@@ -519,6 +605,20 @@ fun WonderMapScreen(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
+            }
+
+            // attribution — OSM terms require it on the map itself; sits
+            // bottom-right under the detail card when one is open
+            Surface(
+                Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                shape = RoundedCornerShape(8.dp),
+            ) {
+                Text("Weather Underground · Map © OSM",
+                    Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                        .copy(alpha = 0.85f))
             }
 
             // detail card for the tapped station
@@ -1101,3 +1201,56 @@ private fun PwsHistory(
 }
 
 
+
+/** (numeric value, display label) for the Live map's active metric — or
+ *  null when the station's reading for it is missing or implausible.
+ *  Clamps only decide whether a marker shows a value; the detail card
+ *  still displays the raw observation. */
+private fun pwsMetricField(
+    o: Wunderground.PwsObs, metric: String,
+    units: String, windUnit: String, tempUnit: String,
+    tempMedian: Double? = null,
+): Pair<Double, String>? = when (metric) {
+    "wind" -> o.windKmh?.takeIf { it in 0.0..150.0 }
+        ?.let { it to Format.windSpeed(it, units, windUnit) }
+    "gust" -> o.gustKmh?.takeIf { it in 0.0..200.0 }
+        ?.let { it to Format.windSpeed(it, units, windUnit) }
+    "humidity" -> o.humidity?.takeIf { it in 0..100 }
+        ?.let { it.toDouble() to "$it%" }
+    else -> o.tempC?.takeIf {
+        it in -45.0..55.0 &&
+            (tempMedian == null || abs(it - tempMedian) <= 30.0)
+    }?.let { it to Format.temp(it, units, tempUnit) }
+}
+
+/** Marker fill for the active metric — temperature keeps its blue→red
+ *  ramp; wind/gust ramp sky→violet as speed climbs; humidity runs
+ *  dry-sand → saturated blue. */
+private fun pwsMetricColor(metric: String, v: Double): Color = when (metric) {
+    "wind" -> when {
+        v < 10 -> Color(0xFF7FC8F8)
+        v < 22 -> Color(0xFF5E9CF5)
+        v < 40 -> Color(0xFF3E6FE0)
+        else -> Color(0xFF7B4FE0)
+    }
+    "gust" -> when {
+        v < 18 -> Color(0xFF7FC8F8)
+        v < 30 -> Color(0xFF5E9CF5)
+        v < 48 -> Color(0xFF3E6FE0)
+        else -> Color(0xFF7B4FE0)
+    }
+    "humidity" -> when {
+        v < 30 -> Color(0xFFE8C76A)
+        v < 50 -> Color(0xFF8FD0A8)
+        v < 70 -> Color(0xFF43C6DB)
+        else -> Color(0xFF3E8FE0)
+    }
+    else -> when {
+        v <= 0 -> Color(0xFF5E9CF5)
+        v <= 10 -> Color(0xFF43C6DB)
+        v <= 18 -> Color(0xFF4CC38A)
+        v <= 26 -> Color(0xFFF5B84C)
+        v <= 33 -> Color(0xFFF0734F)
+        else -> Color(0xFFE5484D)
+    }
+}

@@ -1085,17 +1085,21 @@ internal fun ArcChart(
         val dayEnd = dayStart + dayMs
         fun x(t: Long) = ((t - dayStart).toFloat() / dayMs) * w
 
-        // horizon + axis labels
+        // horizon first — the hour labels go on LAST so the wave can
+        // never paint through them
         drawLine(track, Offset(0f, horizonY), Offset(w, horizonY), 1f.dp.toPx())
         val axisPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = android.graphics.Paint.Align.CENTER
             this.color = axisArgb; textSize = 11.5.sp.toPx()
         }
-        for (hour in intArrayOf(6, 12, 18)) {
-            val lx = w * hour / 24f
-            drawContext.canvas.nativeCanvas.drawText(
-                if (hour == 12) "12 PM" else if (hour < 12) "$hour AM" else "${hour - 12} PM",
-                lx, horizonY + labelStrip - 2f, axisPaint)
+        fun axisLabels() {
+            for (hour in intArrayOf(6, 12, 18)) {
+                val lx = w * hour / 24f
+                drawContext.canvas.nativeCanvas.drawText(
+                    if (hour == 12) "12 PM" else if (hour < 12) "$hour AM"
+                    else "${hour - 12} PM",
+                    lx, horizonY + labelStrip - 2f, axisPaint)
+            }
         }
 
         fun nowDot(nx: Float, ny: Float) {
@@ -1170,6 +1174,7 @@ internal fun ArcChart(
             val nowAlt = if (now in dayStart until dayEnd) altAt?.invoke(now) else null
             if (nowAlt != null && (nowAlt >= 0.0 || belowTail))
                 nowDot(x(now), y(nowAlt))
+            axisLabels()
             return@Canvas
         }
 
@@ -1221,6 +1226,7 @@ internal fun ArcChart(
         val span = spans.firstOrNull { now in it.first..it.second }
         if (span != null && (span.third || belowTail))
             nowDot(x(now), ySpan(now, span.first, span.second, span.third))
+        axisLabels()
     }
 }
 
