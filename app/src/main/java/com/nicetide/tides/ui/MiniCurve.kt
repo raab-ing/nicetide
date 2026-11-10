@@ -634,11 +634,20 @@ fun MiniCurve(
                 val lowY = if (nearBuoy && flipBelow && buoyYPre != null)
                     maxOf(ey, buoyYPre + (8f * creatureScale).dp.toPx())
                 else effAnchorY
-                val hBase = lowY + dotR + dotGap - hp.ascent()
+                var hBase = lowY + dotR + dotGap - hp.ascent()
+                var tBase = hBase + hp.descent() - tp.ascent() + lineGap
+                // keep the extremum's time line off the 6-hourly axis row —
+                // lift the whole stack so "8:03pm" never reads like a tick
+                if (timeAxis && labelDensity == "full") {
+                    axisPaint.textSize = 10.sp.toPx()
+                    val floor = (h - 3.dp.toPx() + axisPaint.ascent()) -
+                        4.dp.toPx() - tp.descent()
+                    val shift = tBase - floor
+                    if (shift > 0f) { tBase -= shift; hBase -= shift }
+                }
                 drawContext.canvas.nativeCanvas.drawText(hStr, lx, hBase, hp)
                 track(hStr, hp, lx, hBase)
                 if (labelDensity == "full") {
-                    val tBase = hBase + hp.descent() - tp.ascent() + lineGap
                     drawContext.canvas.nativeCanvas.drawText(timeStr, lx, tBase, tp)
                     track(timeStr, tp, lx, tBase)
                 }

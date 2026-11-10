@@ -18,7 +18,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -285,7 +287,7 @@ fun TideChart(
     val pathMeasure = remember { androidx.compose.ui.graphics.PathMeasure() }
     // dash patterns are immutable — build once, reuse every frame
     val dayDividerFx = remember { PathEffect.dashPathEffect(floatArrayOf(4f, 8f)) }
-    val nowLineFx = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) }
+    val nowLineFx = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 10f)) }
     val cursorFx = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f)) }
 
     Canvas(
@@ -724,8 +726,26 @@ fun TideChart(
                 drawCircle(NowColor, with(density) { 4.dp.toPx() }, Offset(nx, ny))
                 val txt = "Now  ${String.format(Locale.US, "%.2f", nowH * unitFactor)} $unitLabel"
                 extremumPaint.textAlign = android.graphics.Paint.Align.CENTER
-                val halfW = extremumPaint.measureText(txt) / 2f + with(density) { 4.dp.toPx() }
-                drawContext.canvas.nativeCanvas.drawText(txt, nx.coerceIn(padLeftPx + halfW, w - halfW), padTopPx - with(density) { 10.dp.toPx() }, extremumPaint)
+                // glass tag instead of bare text — the chart's only heading
+                // that can land over ink, so it gets its own capsule
+                val padX = with(density) { 9.dp.toPx() }
+                val padY = with(density) { 3.5.dp.toPx() }
+                val tw = extremumPaint.measureText(txt)
+                val baseY = padTopPx - with(density) { 10.dp.toPx() }
+                val pillW = tw + padX * 2f
+                val pillH = extremumPaint.descent() - extremumPaint.ascent() + padY * 2f
+                val pcx = nx.coerceIn(padLeftPx + pillW / 2f, w - pillW / 2f)
+                val rectTop = baseY + extremumPaint.ascent() - padY
+                drawRoundRect(Color(0xC2142038),
+                    topLeft = Offset(pcx - pillW / 2f, rectTop),
+                    size = Size(pillW, pillH),
+                    cornerRadius = CornerRadius(pillH / 2f))
+                drawRoundRect(NowColor.copy(alpha = 0.45f),
+                    topLeft = Offset(pcx - pillW / 2f, rectTop),
+                    size = Size(pillW, pillH),
+                    cornerRadius = CornerRadius(pillH / 2f),
+                    style = Stroke(with(density) { 1.dp.toPx() }))
+                drawContext.canvas.nativeCanvas.drawText(txt, pcx, baseY, extremumPaint)
             }
         }
 

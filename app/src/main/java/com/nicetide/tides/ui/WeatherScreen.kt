@@ -579,7 +579,7 @@ private fun WeatherMapCard(
                 // TopStart, not TopEnd: the CenterEnd control column's top
                 // reaches the top-right corner on this short card.
                 Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    color = glassColor(),
                     shape = RoundedCornerShape(10.dp), border = glassBorder(),
                     modifier = Modifier
                         .align(Alignment.TopStart).padding(8.dp),
@@ -738,7 +738,7 @@ private fun FullMapDialog(
                 modifier = Modifier.fillMaxSize())
 
             Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                color = glassColor(),
                 shape = RoundedCornerShape(10.dp), border = glassBorder(),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1317,7 +1317,7 @@ private fun WeatherMap(
                     Modifier.align(Alignment.CenterEnd).padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    Surface(color = glassColor(),
                         shape = RoundedCornerShape(10.dp), border = glassBorder()) {
                         IconButton(onClick = { zoomBy(1) },
                             modifier = Modifier.size(48.dp)) {
@@ -1325,7 +1325,7 @@ private fun WeatherMap(
                                 tint = MaterialTheme.colorScheme.onSurface)
                         }
                     }
-                    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    Surface(color = glassColor(),
                         shape = RoundedCornerShape(10.dp), border = glassBorder()) {
                         IconButton(onClick = { zoomBy(-1) },
                             modifier = Modifier.size(48.dp)) {
@@ -1338,7 +1338,7 @@ private fun WeatherMap(
                         Surface(
                             color = if (filterOpen)
                                 MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                else glassColor(),
                             shape = RoundedCornerShape(10.dp),
                             border = glassBorder()) {
                             IconButton(onClick = { filterOpen = !filterOpen },
@@ -1350,6 +1350,34 @@ private fun WeatherMap(
                                     else MaterialTheme.colorScheme.onSurface)
                             }
                         }
+                    }
+                }
+
+                // legend — the overlays print bare numbers ("7") and tagged
+                // heights ("wv 1 ft", "sw 2 ft"); one small pill says what
+                // they mean. Hidden under the transport bar when it's up.
+                val legendBits = buildList {
+                    if ("wind" in layers) {
+                        val wu = if (windUnit == "auto")
+                            (if (units == "ft") "mph" else "kmh") else windUnit
+                        add("↗ wind $wu")
+                    }
+                    if ("waves" in layers) add("wv = waves")
+                    if ("swell" in layers) add("sw = swell")
+                }
+                if (legendBits.isNotEmpty()) {
+                    Surface(
+                        color = glassColor(), border = glassBorder(),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.align(Alignment.BottomStart)
+                            .padding(8.dp),
+                    ) {
+                        Text(legendBits.joinToString("  ·  "),
+                            Modifier.padding(horizontal = 7.dp,
+                                vertical = 3.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                                .copy(alpha = 0.8f))
                     }
                 }
 

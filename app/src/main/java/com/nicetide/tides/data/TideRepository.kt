@@ -84,6 +84,7 @@ class TideRepository private constructor(private val appContext: Context) {
         const val KEY_WIND_UNIT = "wind_unit"   // "auto" | "mph" | "kmh" | "kn"
         const val KEY_TEMP_UNIT = "temp_unit"   // "auto" | "f" | "c"
         const val KEY_DIST_UNIT = "dist_unit"   // "auto" | "mi" | "km" | "nmi"
+        const val KEY_LIVE_MAP_METRIC = "live_map_metric" // "temp" | "wind" | "gust" | "humidity"
         const val KEY_PRESSURE_UNIT = "pressure_unit" // "auto" | "hpa" | "inhg"
         const val KEY_DATE_FMT = "date_fmt"     // "us" (Oct 13) | "intl" (13 Oct)
         const val KEY_CHART_GRID = "chart_grid"
@@ -249,6 +250,12 @@ class TideRepository private constructor(private val appContext: Context) {
     var distUnit: String
         get() = prefs.getString(KEY_DIST_UNIT, "auto")?.takeIf { it in setOf("auto", "mi", "km", "nmi") } ?: "auto"
         set(v) = prefs.edit().putString(KEY_DIST_UNIT, v).apply()
+
+    /** Which field the Live map's station markers show. */
+    var liveMapMetric: String
+        get() = prefs.getString(KEY_LIVE_MAP_METRIC, "temp")
+            ?.takeIf { it in setOf("temp", "wind", "gust", "humidity") } ?: "temp"
+        set(v) = prefs.edit().putString(KEY_LIVE_MAP_METRIC, v).apply()
 
     /** Sea-level pressure — "auto" follows the height pref (inHg ↔ hPa). */
     var pressureUnit: String
