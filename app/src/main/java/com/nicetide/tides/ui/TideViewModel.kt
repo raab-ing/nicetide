@@ -40,6 +40,8 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
         val alertsKinds: String = "all",
         val alertsMinHighM: Float = 0f,
         val alertsExceptional: Boolean = false,
+        val skyEventAlertsEnabled: Boolean = false,
+        val launchAlertsEnabled: Boolean = false,
         val alertRules: List<AlertRule> = emptyList(),
         val textScale: Float = 1.0f,
         val chartMode: String = "auto",
@@ -89,6 +91,8 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
             alertsKinds = repo.alertsKinds,
             alertsMinHighM = repo.alertsMinHighM,
             alertsExceptional = repo.alertsExceptional,
+            skyEventAlertsEnabled = repo.skyEventAlertsEnabled,
+            launchAlertsEnabled = repo.launchAlertsEnabled,
             alertRules = repo.alertRules,
             textScale = repo.textScale,
             chartMode = repo.chartMode,
@@ -157,13 +161,25 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(refreshing = true, error = null) }
             try {
-                val data = repo.getTides(forceRefresh = force)
+                // enrich=false: advisories/obs temps merge post-paint via
+                // enrichTides — a slow gauge or alert feed must not hold the
+                // chart (and the refresh veil) hostage for tens of seconds
+                val data = repo.getTides(forceRefresh = force, enrich = false)
                 // a non-null lastRefreshError here means the repo served stale
                 // cache — surface it as a warning while the data stays usable
                 _state.update {
                     it.copy(loading = false, refreshing = false, data = data,
                         location = repo.selectedLocation,
                         error = repo.lastRefreshError)
+                }
+                viewModelScope.launch {
+                    val enriched = repo.enrichTides(data)
+                    if (enriched != data) _state.update { s ->
+                        // a location switch mid-flight must not let the old
+                        // station's enrichment land on the new one
+                        if (s.data?.locationSlug == data.locationSlug)
+                            s.copy(data = enriched) else s
+                    }
                 }
                 runCatching {
                     com.nicetide.tides.notify.TideLiveUpdate.update(
@@ -276,6 +292,15 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
         repo.theme = v
         _state.update { it.copy(theme = v) }
         AppIconSync.apply(getApplication(), v)
+        // the tide-tracking card follows the app theme — repaint it now
+        // rather than waiting for the next worker tick
+        val d = _state.value.data
+        if (repo.liveUpdateEnabled && d != null) viewModelScope.launch {
+            runCatching {
+                com.nicetide.tides.notify.TideLiveUpdate.update(
+                    getApplication(), d)
+            }
+        }
     }
 
     fun setTimeZone(v: String) {
@@ -431,6 +456,16 @@ class TideViewModel(app: Application) : AndroidViewModel(app) {
     fun setAlertsExceptional(v: Boolean) {
         repo.alertsExceptional = v
         _state.update { it.copy(alertsExceptional = v) }
+    }
+
+    fun setSkyEventAlertsEnabled(v: Boolean) {
+        repo.skyEventAlertsEnabled = v
+        _state.update { it.copy(skyEventAlertsEnabled = v) }
+    }
+
+    fun setLaunchAlertsEnabled(v: Boolean) {
+        repo.launchAlertsEnabled = v
+        _state.update { it.copy(launchAlertsEnabled = v) }
     }
 
     fun addAlertRule(type: String, threshold: Double?,

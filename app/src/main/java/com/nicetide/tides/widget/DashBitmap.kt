@@ -16,7 +16,9 @@ import com.nicetide.tides.data.TideData
 import com.nicetide.tides.data.TideMath
 import com.nicetide.tides.data.TideType
 import com.nicetide.tides.data.NoaaCoOps
+import com.nicetide.tides.data.SkyScene
 import com.nicetide.tides.data.WeatherReport
+import com.nicetide.tides.data.sceneKindFor
 import com.nicetide.tides.ui.Format
 import com.nicetide.tides.ui.theme.TideTokens
 import java.time.Instant
@@ -1346,15 +1348,14 @@ object DashBitmap {
         c: Canvas, cx: Float, cy: Float, r: Float,
         code: Int?, precipProbPct: Int?, x: Ctx,
     ) {
-        val kind = when {
-            code == null -> if ((precipProbPct ?: 0) >= 40) "rain" else "sun"
-            code == 0 -> "sun"
-            code <= 2 -> "partly"
-            code == 3 -> "cloud"
-            code in 45..48 -> "fog"
-            code in 71..77 || code in 85..86 -> "snow"
-            code >= 95 -> "storm"
-            else -> "rain"     // 51–67 drizzle/rain, 80–82 showers
+        val kind = when (sceneKindFor(code, precipProbPct)) {
+            SkyScene.CLEAR -> "sun"
+            SkyScene.PARTLY -> "partly"
+            SkyScene.CLOUD -> "cloud"
+            SkyScene.FOG -> "fog"
+            SkyScene.RAIN -> "rain"
+            SkyScene.SNOW -> "snow"
+            SkyScene.STORM -> "storm"
         }
         val cloudC = withAlpha(x.textC, 0.72f)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }

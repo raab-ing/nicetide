@@ -23,6 +23,16 @@ object SkyEvents {
         val date: LocalDate,
         /** Extra line — region for eclipses, rate for showers, note for moons. */
         val detail: String,
+        /** Reference page opened when the row is tapped — almanac/agency
+         *  sources matched to each event family. */
+        val url: String = when (kind) {
+            Kind.FULL_MOON ->
+                "https://www.farmersalmanac.com/full-moon-names/"
+            Kind.ECLIPSE ->
+                "https://eclipse.gsfc.nasa.gov/OH/OH${date.year}.html"
+            Kind.SHOWER ->
+                "https://www.amsmeteors.org/meteor-showers/major-meteor-showers/"
+        },
     ) {
         enum class Kind { FULL_MOON, ECLIPSE, SHOWER }
     }

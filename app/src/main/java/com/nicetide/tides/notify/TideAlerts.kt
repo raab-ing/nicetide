@@ -26,7 +26,15 @@ object TideAlerts {
 
     private const val CHANNEL_ID = "tide_alerts"
     private const val CHANNEL_RULES = "condition_alerts"
+    private const val NOTIF_TIDE = 1001
+    private const val NOTIF_RULE_BASE = 2000
     private const val GRACE_MS = 10 * 60_000L   // still alert if it just passed
+
+    /** Stable per-rule notification id. The hash space is wide enough that
+     *  two rules colliding is effectively impossible — the old `and 0xFF`
+     *  mask collapsed every rule into 256 slots. */
+    private fun ruleNotifId(ruleId: String) =
+        NOTIF_RULE_BASE + (ruleId.hashCode() and 0xFFFF)
 
     fun ensureChannel(context: Context) {
         val mgr = context.getSystemService(NotificationManager::class.java)
@@ -82,8 +90,12 @@ object TideAlerts {
     /** Posts the alert if one is due, then evaluates custom rules. */
     fun check(context: Context, data: TideData) {
         val repo = TideRepository.get(context)
-        if (!repo.alertsEnabled) return
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val nm = NotificationManagerCompat.from(context)
+        if (!repo.alertsEnabled || !nm.areNotificationsEnabled()) {
+            // alerts off — a fired reminder must not linger in the shade
+            clearAll(repo, nm)
+            return
+        }
         ensureChannel(context)
 
         val now = System.currentTimeMillis()
@@ -113,11 +125,29 @@ object TideAlerts {
             val body = "${data.locationName.substringBefore(",")} · " +
                 "${Format.time(ev.epochMillis, offset, repo.timeFormat)} · " +
                 Format.heightWithUnit(ev.heightMeters, repo.units)
-            post(context, CHANNEL_ID, 1001, ev.epochMillis.toInt(), title, body)
+            post(context, CHANNEL_ID, NOTIF_TIDE, ev.epochMillis.toInt(), title, body)
             repo.alertLastEvent = ev.epochMillis
+        }
+        // the alerted extremum has fully passed — its card is stale;
+        // clear it so the shade only ever shows a still-relevant alert
+        val last = repo.alertLastEvent
+        if (last != 0L && last + GRACE_MS < now) {
+            nm.cancel(NOTIF_TIDE)
+            repo.alertLastEvent = 0
         }
 
         checkRules(context, data, repo, now, offset)
+    }
+
+    /** Withdraw every alert card this app may have posted — used when
+     *  alerts are off so nothing stale keeps showing. */
+    private fun clearAll(repo: TideRepository, nm: NotificationManagerCompat) {
+        nm.cancel(NOTIF_TIDE)
+        repo.alertLastEvent = 0
+        repo.firedRuleIds().forEach {
+            repo.clearAlertFired(it)
+            nm.cancel(ruleNotifId(it))
+        }
     }
 
     /**
@@ -130,6 +160,16 @@ object TideAlerts {
         context: Context, data: TideData, repo: TideRepository,
         now: Long, offset: java.time.ZoneId,
     ) {
+        val nm = NotificationManagerCompat.from(context)
+        // sweep cards for rules that were deleted or disabled — they'd
+        // otherwise sit in the shade forever
+        val liveIds = repo.alertRules.filter { it.enabled }
+            .map { it.id }.toSet()
+        repo.firedRuleIds().filter { it !in liveIds }.forEach {
+            repo.clearAlertFired(it)
+            nm.cancel(ruleNotifId(it))
+        }
+
         val rules = repo.alertRules.filter { it.enabled }
         if (rules.isEmpty()) return
         val place = data.locationName.substringBefore(",")
@@ -207,11 +247,16 @@ object TideAlerts {
                 }
                 else -> null
             }
-            if (hit != null && repo.alertFired(r.id) != hit.first) {
-                post(context, CHANNEL_RULES,
-                    2000 + r.id.hashCode() and 0xFF, r.id.hashCode(),
-                    hit.second, hit.third)
+            val firedKey = repo.alertFired(r.id)
+            if (hit != null && firedKey != hit.first) {
+                post(context, CHANNEL_RULES, ruleNotifId(r.id),
+                    r.id.hashCode(), hit.second, hit.third)
                 repo.markAlertFired(r.id, hit.first)
+            } else if (hit == null && firedKey != null) {
+                // whatever fired has resolved — clear its stale card so
+                // the shade only shows alerts that are still relevant
+                nm.cancel(ruleNotifId(r.id))
+                repo.clearAlertFired(r.id)
             }
         }
     }
@@ -248,6 +293,9 @@ object TideAlerts {
         )
         val n = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
+            // accent follows the app theme — same widget palette the
+            // live-update card and home-screen widgets resolve to
+            .setColor(NotifTheme.widgetConfig(context).resolvedGraph.toInt())
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

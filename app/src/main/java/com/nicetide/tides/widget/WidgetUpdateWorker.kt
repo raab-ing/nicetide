@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.nicetide.tides.data.TideRepository
+import com.nicetide.tides.notify.SkyAlerts
 import com.nicetide.tides.notify.TideAlerts
 import java.util.concurrent.TimeUnit
 
@@ -27,6 +28,9 @@ class WidgetUpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
                     applicationContext, data)
             }
         }
+        // sky events & launches don't depend on tide data — the launch
+        // manifest rides its own hour cache and moon math is on-device
+        runCatching { SkyAlerts.check(applicationContext, data) }
         // silent upkeep — refresh each saved location's cache (~12 h file
         // age) while the network is up, so offline packs absorb provider
         // updates and sensor-outage gaps before the user needs them
