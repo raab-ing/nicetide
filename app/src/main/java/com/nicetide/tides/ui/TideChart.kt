@@ -23,7 +23,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +57,7 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.sin
 
 private val NowColor get() = Color(TideTokens.NOW)
 private val SunColor get() = Color(TideTokens.SUN)
@@ -120,6 +123,17 @@ fun TideChart(
     // marker overrides tint the per-type extrema dots
     val highDotColor = palette.markerHigh ?: dotColor
     val lowDotColor = palette.markerLow ?: dotColor
+    // living-ocean palette — stars/sheen adapt to backdrop luminance; the
+    // buoy keeps its classic red/white so it reads on every theme
+    val starColor = if (cs.background.luminance() < 0.5f)
+        Color(0xFFCBDCF5) else Color(0xFF54677F)
+    val sheenColor = if (cs.background.luminance() < 0.5f)
+        Color.White else cs.onSurface
+    // warm terracotta reads as crustacean on every theme's water and
+    // stays visible at a glance — the old onSurface@40% was a smudge
+    val crabColor = Color(0xE6C96B4A)
+    val buoyHull = Color(TideTokens.NOW)
+    val buoyFloat = Color(TideTokens.MOON)
 
     val dataStart = events.first().epochMillis - 6 * 3600_000L
     val dataEnd = events.last().epochMillis + 6 * 3600_000L
@@ -189,6 +203,35 @@ fun TideChart(
         else remember { mutableStateOf(0f) }
     }
 
+    // shared clocks for the living-ocean layers — one linear phase per
+    // effect family; every particle/creature derives a deterministic
+    // position from it, so frames allocate nothing. sceneT loops in 9s
+    // (shimmer/stars/bob), crabT in 30s (one full seabed patrol round
+    // trip per loop — ping-pong lands back at phase 0 seamlessly).
+    // -1 = ambient motion off → every living layer skips drawing entirely
+    val sceneT by rememberInfiniteTransition(label = "oceanScene").run {
+        if (ambientLive && appForegrounded()) animateFloat(0f, 1f,
+            infiniteRepeatable(tween(9000), RepeatMode.Restart), label = "t")
+        else remember { mutableStateOf(-1f) }
+    }
+    val crabT by rememberInfiniteTransition(label = "crabPatrol").run {
+        if (ambientLive && appForegrounded()) animateFloat(0f, 1f,
+            infiniteRepeatable(tween(30000), RepeatMode.Restart), label = "p")
+        else remember { mutableStateOf(-1f) }
+    }
+    // NB: sceneT/crabT are only ever read inside the Canvas draw lambda —
+    // reading them at composition level would recompose the whole chart
+    // every frame. `living` is derived there instead.
+
+    // sea state at "now" — swell height/period give the buoy its bob and
+    // rock; null fields fall back to gentle defaults below
+    val seaState = remember(data.weather, nowMillis) {
+        data.weather.firstOrNull {
+            nowMillis >= it.startMillis &&
+                nowMillis < it.startMillis + it.durationSeconds * 1000
+        }
+    }
+
     // Broadcast the visible window so under-chart lanes stay aligned.
     androidx.compose.runtime.LaunchedEffect(windowStart, visibleMillis) {
         onWindow?.invoke(windowStart, visibleMillis)
@@ -236,6 +279,7 @@ fun TideChart(
     val strokePath = remember { Path() }
     val fillPath = remember { Path() }
     val segPath = remember { Path() }
+    val sheenPath = remember { Path() }
     val topLinePath = remember { Path() }
     val botLinePath = remember { Path() }
     val pathMeasure = remember { androidx.compose.ui.graphics.PathMeasure() }
@@ -301,6 +345,7 @@ fun TideChart(
                 })
             }
     ) {
+        val living = sceneT >= 0f
         val w = size.width
         val h = size.height
         val chartW = w - padLeftPx
@@ -329,8 +374,9 @@ fun TideChart(
         fun y(hv: Double) = padTopPx + ((maxH - hv) / span * chartH).toFloat()
 
         // ---- night shading — soft twilight falloff at each edge ----
-        for (r in if (rangeMode || !showNight) emptyList()
-            else TideMath.nightIntervals(data.days, wStart, wEnd, offset)) {
+        val nightSpans = if (rangeMode || !showNight) emptyList()
+            else TideMath.nightIntervals(data.days, wStart, wEnd, offset)
+        for (r in nightSpans) {
             val bx0 = x(r.first)
             val bx1 = x(r.last)
             val bw = bx1 - bx0
@@ -349,6 +395,15 @@ fun TideChart(
                 topLeft = Offset(bx0, 0f),
                 size = androidx.compose.ui.geometry.Size(bw, padTopPx + chartH),
             )
+        }
+
+        // ---- stars — shared seeded field; twinkle is a pure function of
+        // sceneT, nothing allocates. Drawn under the grid/curve: the
+        // water fill covers whatever falls below the surface ----
+        if (living) {
+            drawNightStars(nightSpans, wStart, visibleMillis,
+                padLeftPx, chartW, padTopPx, chartH, sceneT,
+                starColor, density, maxCount = 34)
         }
 
         // ---- day gridLines + labels ----
@@ -428,15 +483,31 @@ fun TideChart(
         // O(1) amortized sampling via the remembered sampler's cursor —
         // rebuilt only when the event list itself changes
         if (m < 1f) {
-            strokePath.rewind(); fillPath.rewind()
+            strokePath.rewind(); fillPath.rewind(); sheenPath.rewind()
+            // sheen rides ~6dp under the curve with a slow sine wobble —
+            // surface light on the water. driftPx is a whole number of
+            // wavelengths per sceneT loop so the wrap is seamless.
+            val sheenWl = with(density) { 130.dp.toPx() }
+            val sheenDrift = sheenWl * 8f
             var px = padLeftPx
             var first = true
             while (px <= w) {
                 val t = wStart + ((px - padLeftPx) / chartW * visibleMillis).toLong()
                 val hv = (sampler.at(t) ?: minH) * unitFactor
                 val py = y(hv).coerceIn(0f, h)
-                if (first) { strokePath.moveTo(px, py); fillPath.moveTo(px, py); first = false }
-                else { strokePath.lineTo(px, py); fillPath.lineTo(px, py) }
+                val sy = if (living) {
+                    val wob = sin((px - sceneT * sheenDrift) / sheenWl * 6.2831855f) *
+                        with(density) { 1.4.dp.toPx() }
+                    (py + with(density) { 6.dp.toPx() } + wob).coerceIn(0f, h)
+                } else Float.NaN
+                if (first) {
+                    strokePath.moveTo(px, py); fillPath.moveTo(px, py)
+                    if (living) sheenPath.moveTo(px, sy)
+                    first = false
+                } else {
+                    strokePath.lineTo(px, py); fillPath.lineTo(px, py)
+                    if (living) sheenPath.lineTo(px, sy)
+                }
                 px += 2f
             }
             fillPath.lineTo(w, padTopPx + chartH)
@@ -460,6 +531,16 @@ fun TideChart(
             } else {
                 drawPath(strokePath, curveTop.copy(alpha = curveA),
                     style = Stroke(with(density) { 2.5.dp.toPx() }))
+            }
+            // surface sheen — clipped inside the fill so it can only ever
+            // live on the water, never over the crisp curve stroke
+            if (living) {
+                drawContext.canvas.save()
+                drawContext.canvas.nativeCanvas.clipPath(fillPath.asAndroidPath())
+                drawPath(sheenPath, sheenColor.copy(
+                    alpha = 0.15f * curveA * reveal.value),
+                    style = Stroke(with(density) { 3.2.dp.toPx() }))
+                drawContext.canvas.restore()
             }
         }
         if (m > 0f) {
@@ -504,8 +585,9 @@ fun TideChart(
         val now = nowMillis
         val nx = if (now in wStart..wEnd) x(now) else Float.NaN
         val nextExtremum = TideMath.nextEvent(events, now)?.epochMillis
+        val placedLabels = mutableListOf<androidx.compose.ui.geometry.Rect>()
         if (!rangeMode && visibleMillis <= 5L * 24 * 3600_000 && showMarkers) {
-            val placed = mutableListOf<androidx.compose.ui.geometry.Rect>()
+            val placed = placedLabels
             extremumPaint.textAlign = android.graphics.Paint.Align.CENTER
             accentPaint.textAlign = android.graphics.Paint.Align.CENTER
             labelPaint.textAlign = android.graphics.Paint.Align.CENTER
@@ -553,10 +635,12 @@ fun TideChart(
                     }
                 }
                 var lx = ex.coerceIn(padLeftPx + halfW, w - halfW)
-                // dodge the Now line
-                if (!nx.isNaN() && abs(lx - nx) < halfW + with(density) { 10.dp.toPx() }) {
-                    lx = if (lx >= nx) nx + halfW + with(density) { 10.dp.toPx() }
-                    else nx - halfW - with(density) { 10.dp.toPx() }
+                // dodge the Now line and buoy (18dp clearance covers the
+                // scaled buoy float + wake rings so digits never overlap it)
+                val buoyClear = with(density) { 18.dp.toPx() }
+                if (!nx.isNaN() && abs(lx - nx) < halfW + buoyClear) {
+                    lx = if (lx >= nx) nx + halfW + buoyClear
+                    else nx - halfW - buoyClear
                     lx = lx.coerceIn(padLeftPx + halfW, w - halfW)
                 }
                 // dodge already-placed labels — slide right, else drop
@@ -615,7 +699,7 @@ fun TideChart(
         // ---- sun / moon markers — clutter past ~8 days ----
         if (showSunMoon && !rangeMode && visibleMillis <= 8L * 24 * 3600_000) {
             for (day in data.days) {
-                drawSunMoon(day, offset, ::x, { t -> y((sampler.at(t) ?: 0.0) * unitFactor) }, wStart, wEnd, padTopPx + chartH, density, w, padTopPx)
+                drawSunMoon(day, offset, ::x, { t -> y((sampler.at(t) ?: 0.0) * unitFactor) }, wStart, wEnd, padTopPx + chartH, density, w, padTopPx, placedLabels)
             }
         }
 
@@ -681,6 +765,66 @@ fun TideChart(
                 }
             }
         }
+
+        // ---- living ocean: the buoy rides the waterline at the scrub
+        // cursor (or "now" at rest); the crab patrols the seabed. Both
+        // fade out through the curve→range morph via creatureA ----
+        if (living && m < 0.98f) {
+            val creatureA = (1f - m).coerceIn(0f, 1f)
+            val bt = (cursorMillis?.takeIf { it in wStart..wEnd } ?: now)
+                .takeIf { it in wStart..wEnd }
+            val bh = bt?.let { sampler.at(it) }
+            if (bt != null && bh != null) {
+                val swell = (seaState?.swellHeightM ?: 0.6).coerceIn(0.0, 4.0)
+                val bobAmp = with(density) { (1.2f + swell * 0.9f).dp.toPx() }
+                val phase = sceneT * 6.2831855f
+                val bx = x(bt)
+                val waterY = y(bh * unitFactor) + sin(phase) * bobAmp
+                // integer cycle counts only — a fractional rate would snap
+                // the rock angle at every sceneT loop restart
+                val rock = sin(phase * 2f + 1.1f) * 7f
+                // trailing wake rings first so the hull draws over them
+                drawBuoyWake(bx, waterY, sceneT, density,
+                    sheenColor.copy(alpha = creatureA))
+                drawBuoy(Offset(bx, waterY), rock, density,
+                    buoyHull.copy(alpha = creatureA),
+                    buoyFloat.copy(alpha = creatureA),
+                    accentColor.copy(alpha = creatureA))
+            }
+            // crab — ping-pong patrol along the seabed; far zoom turns it
+            // to noise, so it only patrols the near/mid window
+            if (visibleMillis <= 5L * 24 * 3600_000) {
+                val crabHalf = with(density) { 16.dp.toPx() }
+                // two ~1.8s pause-and-scratch windows per 30s loop — same
+                // patrol warp as MiniCurve so both surfaces tell one story
+                fun winDist(t: Float, a: Float, b: Float) = when {
+                    t < a -> a - t; t > b -> t - b; else -> 0f }
+                val scratch = (1f - minOf(
+                    winDist(crabT, 0.31f, 0.37f),
+                    winDist(crabT, 0.81f, 0.87f)) / 0.02f)
+                    .coerceIn(0f, 1f)
+                val still = 1f - scratch
+                val patrolT = when {
+                    crabT < 0.31f -> crabT / 0.88f
+                    crabT < 0.37f -> 0.31f / 0.88f
+                    crabT < 0.81f -> 0.31f / 0.88f + (crabT - 0.37f) / 0.88f
+                    crabT < 0.87f -> 0.31f / 0.88f + (0.81f - 0.37f) / 0.88f
+                    else -> 0.31f / 0.88f + (0.81f - 0.37f) / 0.88f +
+                        (crabT - 0.87f) / 0.88f
+                }.coerceIn(0f, 1f)
+                val tri = 1f - abs(1f - 2f * patrolT)
+                val spanX = (chartW - crabHalf * 2f).coerceAtLeast(0f)
+                val cx = padLeftPx + crabHalf + tri * spanX
+                val dir = if (patrolT < 0.5f) 1f else -1f
+                val scurry = sin(crabT * 6.2831855f * 8f) *
+                    with(density) { 1.1.dp.toPx() } * still
+                drawCrab(
+                    Offset(cx, padTopPx + chartH -
+                        with(density) { 9.dp.toPx() } + scurry -
+                        scratch * with(density) { 0.8.dp.toPx() }),
+                    dir, density, crabColor.copy(alpha = creatureA))
+            }
+        }
     }
 }
 
@@ -695,6 +839,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSunMoon(
     density: androidx.compose.ui.unit.Density,
     canvasW: Float,
     plotTop: Float,
+    placedLabels: List<androidx.compose.ui.geometry.Rect> = emptyList(),
 ) {
     val nc = drawContext.canvas.nativeCanvas
     val sunR = with(density) { 6.5f.dp.toPx() }
@@ -704,22 +849,30 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSunMoon(
     val gap = with(density) { 4f.dp.toPx() }
 
     // Marker stays anchored to its true time on the curve; when a low point
-    // would push the glyph past the plot bottom it lifts and a hairline
-    // connector keeps the association honest.
+    // would push the glyph past the plot bottom (or into an extremum text
+    // label) it lifts and a hairline connector keeps the association honest.
     fun drawAnchored(t: Long, draw: (Float, Float) -> Unit) {
         if (t < wStart || t > wEnd) return
         val cx = x(t).coerceIn(iconHalf, canvasW - iconHalf)
-        var cy = yAt(t)
+        val trueCy = yAt(t)
+        var cy = trueCy
         val maxCy = bottom - iconHalf - cueH - 1f
-        if (cy > maxCy) {
-            // connector from the true curve point up to the lifted glyph —
-            // without it a bottom-clipped marker loses its tide association
-            drawLine(
-                SunColor.copy(alpha = 0.4f),
-                Offset(cx, cy), Offset(cx, maxCy), with(density) { 1.dp.toPx() })
-            cy = maxCy
-        } else if (cy < plotTop + iconHalf) {
+        if (cy > maxCy) cy = maxCy
+        val box = androidx.compose.ui.geometry.Rect(
+            cx - iconHalf - gap, cy - iconHalf - gap,
+            cx + iconHalf + gap, cy + iconHalf + cueH + gap)
+        for (lbl in placedLabels) {
+            if (lbl.overlaps(box)) {
+                cy = minOf(cy, lbl.top - iconHalf - cueH - gap)
+            }
+        }
+        if (cy < plotTop + iconHalf) {
             cy = plotTop + iconHalf
+        }
+        if (kotlin.math.abs(cy - trueCy) > 2f) {
+            drawLine(
+                SunColor.copy(alpha = 0.35f),
+                Offset(cx, trueCy), Offset(cx, cy), with(density) { 1.dp.toPx() })
         }
         draw(cx, cy)
     }
@@ -735,3 +888,5 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSunMoon(
         CelestialIcons.drawMoonMarker(nc, cx, cy, moonR, day.moonPhase, day.moonIllumination,
             MoonColor.toArgb(), android.graphics.Color.argb(110, 30, 42, 54), false) } }
 }
+
+

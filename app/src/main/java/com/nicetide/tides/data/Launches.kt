@@ -40,6 +40,8 @@ data class RocketLaunch(
     /** T-0 granularity — "MIN"/"HOUR" is firm; "DAY"/"MONTH" is a
      *  placeholder date that will move. */
     val netPrecision: String,
+    /** LL2 URL slug — keys the Space Launch Now event page. */
+    val slug: String = "",
 ) {
     /** Human site label for the chip. */
     val siteLabel: String get() = when (site) {
@@ -50,6 +52,45 @@ data class RocketLaunch(
 
     /** True while T-0 is officially firm (status Go). */
     val isGo: Boolean get() = statusAbbrev == "Go"
+
+    /** T-0 is firm enough to alert on — minute/hour/second precision,
+     *  not a DAY/MONTH placeholder that will slide. */
+    val hasFirmNet: Boolean get() = netPrecision in FIRM_PRECISION
+
+    /** The launch's own event page — Space Launch Now mirrors LL2 slugs.
+     *  Falls back to the provider's launch manifest when the slug is
+     *  missing (older cached payloads predate the field). */
+    val pageUrl: String?
+        get() = slug.takeIf { it.isNotBlank() }
+            ?.let { "https://spacelaunchnow.me/launch/$it/" }
+            ?: providerUrl
+
+    /** Provider homepage/manifest — LL2 doesn't ship the agency's own
+     *  site URL, so the known US-range providers are mapped by name. */
+    val providerUrl: String?
+        get() = when {
+            provider.contains("spacex", true) ->
+                "https://www.spacex.com/launches"
+            provider.contains("united launch alliance", true) ||
+                provider.equals("ula", true) ->
+                "https://www.ulalaunch.com/"
+            provider.contains("space force", true) ||
+                provider.contains("air force", true) ||
+                provider.equals("usaf", true) || provider.equals("ussf", true) ->
+                "https://www.spaceforce.mil/"
+            provider.contains("rocket lab", true) ->
+                "https://rocketlabusa.com/launch/"
+            provider.contains("blue origin", true) ->
+                "https://www.blueorigin.com/"
+            provider.contains("arianespace", true) ->
+                "https://www.arianespace.com/"
+            else -> null
+        }
+
+    companion object {
+        /** net_precision abbrevs precise enough for a countdown alert. */
+        val FIRM_PRECISION = setOf("MIN", "HOUR", "SEC")
+    }
 }
 
 object LaunchLibrary {
@@ -110,6 +151,7 @@ object LaunchLibrary {
                             ?.get("name")?.jsonPrimitive?.contentOrNull ?: "",
                         netPrecision = l["net_precision"]?.jsonObject
                             ?.get("abbrev")?.jsonPrimitive?.contentOrNull ?: "",
+                        slug = l["slug"]?.jsonPrimitive?.contentOrNull ?: "",
                     )
                 }?.sortedBy { it.netMillis } ?: emptyList()
         }.getOrDefault(emptyList())

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -88,6 +89,9 @@ fun MiniCurve(
      *  light shimmer sweeps the fill. One signature surface only — the Today
      *  hero — day cards keep the static curve. */
     animateEntry: Boolean = false,
+    /** Animated buoy & crab — enabled on the Today hero only so compact
+     *  Tables cards never have creatures colliding with their time axis. */
+    showCreatures: Boolean = false,
     /** Personalization: fill intensity 0.3..1.5 (1 = designed look). */
     fillScale: Float = 1f,
     /** "full" = time+height · "compact" = height only · "hidden" = dots only. */
@@ -127,9 +131,25 @@ fun MiniCurve(
     val textArgb = cs.onSurface.copy(alpha = 0.92f).toArgb()
     val faintArgb = cs.onSurface.copy(alpha = 0.75f).toArgb()
     val nowArgb = TideTokens.NOW
+    // living-ocean palette — same creatures/colors as TideChart so the
+    // Today hero and Charts tab read as one instrument
+    val buoyHull = Color(TideTokens.NOW)
+    val buoyFloat = Color(TideTokens.MOON)
+    val crabColor = Color(0xE6C96B4A)
+    val wakeColor = if (cs.background.luminance() < 0.5f)
+        Color.White else cs.onSurface
+    val starColor = if (cs.background.luminance() < 0.5f)
+        Color(0xFFCBDCF5) else Color(0xFF54677F)
+    val density = LocalDensity.current
     val events = data.allEvents
     val extrema = remember(events, fromMillis, toMillis) {
         events.filter { it.epochMillis in fromMillis..toMillis } }
+    val nightSpans = remember(data.days, fromMillis, toMillis, offset,
+        showNight) {
+        if (showNight) TideMath.nightIntervals(
+            data.days, fromMillis, toMillis, offset)
+        else emptyList()
+    }
 
     // draw-loop reuse: Tables scrolls these canvases at 60fps — the paints,
     // formatters, paths and sampler are rebuilt state, not per-frame allocs
@@ -161,6 +181,12 @@ fun MiniCurve(
     // provider skipped — gated inside the sampler by the fit's own RMSE
     val shapeModel = remember(events) { HarmonicFit.fit(events) }
     val sampler = remember(events, shapeModel) { TideMath.sampler(events, shapeModel) }
+    // sea state at "now" — swell height paces the buoy's bob and rock
+    val seaState = remember(data.weather, nowMillis) {
+        nowMillis?.let { n -> data.weather.firstOrNull {
+            n >= it.startMillis &&
+                n < it.startMillis + it.durationSeconds * 1000 } }
+    }
 
     // finger position as a 0..1 fraction of the curve — null when untouched
     var scrub by remember { mutableStateOf<Float?>(null) }
@@ -198,6 +224,18 @@ fun MiniCurve(
             infiniteRepeatable(tween(2400), RepeatMode.Restart), label = "p")
         else remember { mutableStateOf(0f) }
     }
+    // shared clocks for the living-ocean layers — same contract as
+    // TideChart: -1 = ambient motion off → creatures skip drawing
+    val sceneT by rememberInfiniteTransition(label = "oceanScene").run {
+        if (ambientLive && animateEntry) animateFloat(0f, 1f,
+            infiniteRepeatable(tween(9000), RepeatMode.Restart), label = "t")
+        else remember { mutableStateOf(-1f) }
+    }
+    val crabT by rememberInfiniteTransition(label = "crabPatrol").run {
+        if (ambientLive && animateEntry) animateFloat(0f, 1f,
+            infiniteRepeatable(tween(30000), RepeatMode.Restart), label = "p")
+        else remember { mutableStateOf(-1f) }
+    }
     val touchMod = if (interactive) Modifier.pointerInput(
         fromMillis, toMillis, tapCrosshair) {
         awaitEachGesture {
@@ -210,6 +248,7 @@ fun MiniCurve(
             val down = awaitFirstDown(requireUnconsumed = false)
             val slop = viewConfiguration.touchSlop
             var scrubbing = false; var tap = false
+            var lastBucket = -1
             val settled = withTimeoutOrNull(350L) {
                 while (true) {
                     val ev = awaitPointerEvent()
@@ -242,6 +281,17 @@ fun MiniCurve(
                     if (kotlin.math.abs(p.position.x - down.position.x) > slop)
                         moved = true
                     scrub = (p.position.x / size.width).coerceIn(0f, 1f)
+                    // ruler detents — a soft tick each time the scrub
+                    // crosses an extremum's x, like a measuring tool
+                    val bucket = extrema.count {
+                        ((it.epochMillis - fromMillis).toFloat() /
+                            (toMillis - fromMillis)) * size.width <
+                            p.position.x }
+                    if (bucket != lastBucket) {
+                        lastBucket = bucket
+                        haptics.performHapticFeedback(
+                            HapticFeedbackType.TextHandleMove)
+                    }
                     if (ev.changes.none { it.pressed }) break
                 }
                 // the crosshair lands where the finger lifted
@@ -306,7 +356,8 @@ fun MiniCurve(
             labelDensity == "compact" -> dotR + dotGap + lineH + 6f
             else -> dotR + dotGap + lineH * 2 - lineGap + 6f
         }
-        val chartH = (h - labelPad * 2 - bottomReserve.toPx())
+        val crabStrip = if (showCreatures && sceneT >= 0f) 22.dp.toPx() else 0f
+        val chartH = (h - labelPad * 2 - bottomReserve.toPx() - crabStrip)
             .coerceAtLeast(1f)
         val cy = labelPad
 
@@ -339,11 +390,15 @@ fun MiniCurve(
 
         // ---- night bands — soft twilight falloff at each edge, same recipe
         //  as the full chart so hero and Charts read as one instrument ----
+        //  The bands dissolve ~30dp above the bottom overlay reserve so
+        //  they never darken the glance capsule they float behind.
         if (showNight) {
             val shade = if (cs.background.luminance() < 0.5f)
                 Color(TideTokens.NIGHT_SHADE) else Color(0x140D2436)
-            for (r in TideMath.nightIntervals(
-                data.days, fromMillis, toMillis, offset)) {
+            val bandBottom = h - bottomReserve.toPx()
+            val fadeStart = bandBottom - 30.dp.toPx()
+            val fadeEnd = bandBottom - 10.dp.toPx()
+            for (r in nightSpans) {
                 val bx0 = x(r.first); val bx1 = x(r.last)
                 val bw = bx1 - bx0
                 if (bw <= 0f) continue
@@ -362,9 +417,20 @@ fun MiniCurve(
                 val sliceH = h / slices
                 for (i in 0 until slices) {
                     val mid = (i + 0.5f) / slices
-                    val t = (minOf(mid, 1f - mid) / 0.08f).coerceIn(0f, 1f)
-                    val vFade = t * t * (3f - 2f * t)
-                    if (vFade <= 0f) continue
+                    val tTop = (mid / 0.22f).coerceIn(0f, 1f)
+                    val vFade = tTop * tTop * (3f - 2f * tTop)
+                    // bottom ramp — full strength down to fadeStart, then
+                    // linear to zero at fadeEnd so the shade lifts before
+                    // the glance capsule instead of bleeding under it
+                    val sliceMidY = i * sliceH + sliceH * 0.5f
+                    val bFade = when {
+                        sliceMidY <= fadeStart -> 1f
+                        sliceMidY >= fadeEnd -> 0f
+                        else -> (fadeEnd - sliceMidY) /
+                            (fadeEnd - fadeStart)
+                    }
+                    val a = vFade * bFade
+                    if (a <= 0f) continue
                     drawRect(
                         brush = Brush.horizontalGradient(
                             0f to Color.Transparent, f to shade,
@@ -373,9 +439,14 @@ fun MiniCurve(
                         ),
                         topLeft = Offset(bx0, i * sliceH),
                         size = androidx.compose.ui.geometry.Size(bw, sliceH),
-                        alpha = vFade)
+                        alpha = a)
                 }
             }
+            // seeded stars inside the night spans — drawn under the fill
+            // so only the sky portion shows through, same as TideChart
+            drawNightStars(nightSpans, fromMillis, toMillis - fromMillis,
+                0f, w, cy, chartH, sceneT, starColor, density,
+                maxCount = 14)
         }
 
         // the waterline rises from the baseline on entry — everything that
@@ -414,25 +485,63 @@ fun MiniCurve(
             listOf(fillColor.copy(alpha = (0.38f * fillScale * rv).coerceIn(0f, 1f)),
                 fillColor.copy(alpha = (0.02f * fillScale * rv).coerceIn(0f, 1f))),
             startY = cy, endY = h))
+        // now-rail — a soft vertical hairline at the current instant so
+        // "where am I" reads even where the dot is small; sits under the
+        // curve stroke and fades top→bottom like a depth cue
+        if (showNow && nowMillis != null && nowMillis in fromMillis..toMillis) {
+            val nx = x(nowMillis)
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color(nowArgb).copy(alpha = 0.16f * labelA),
+                    1f to Color(nowArgb).copy(alpha = 0.03f * labelA)),
+                topLeft = Offset(nx - 0.75f.dp.toPx(), cy),
+                size = androidx.compose.ui.geometry.Size(
+                    1.5f.dp.toPx(), chartH))
+        }
         drawPath(line, curve.copy(alpha = 0.92f * rv.coerceAtLeast(0.3f)),
             style = Stroke(width = 3f.dp.toPx()))
 
-        // ambient shimmer — a soft light band sweeps the water every ~8s,
-        // clipped to the fill so it reads as light ON the water
+        // ambient shimmer — two soft light bands sweep the water on
+        // counter-phase drifts, clipped to the fill so they read as
+        // light ON the water
         if (animateEntry && ambient && rv >= 1f) {
             val sp = shimmerPhase
-            val sx0 = -0.35f * w + sp * 1.7f * w
             clipPath(fill) {
                 drawRect(
                     Brush.linearGradient(
                         listOf(Color.Transparent, Color.White.copy(alpha = 0.07f),
                             Color.Transparent),
-                        start = Offset(sx0, cy),
-                        end = Offset(sx0 + 0.5f * w, h)),
+                        start = Offset(-0.35f * w + sp * 1.7f * w, cy),
+                        end = Offset(-0.35f * w + sp * 1.7f * w + 0.5f * w, h)),
+                    topLeft = Offset(0f, cy),
+                    size = androidx.compose.ui.geometry.Size(w, h - cy))
+                // counter-band — exits right, enters left; both endpoints
+                // sit fully off-canvas at wrap so the loop is seamless
+                drawRect(
+                    Brush.linearGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.035f),
+                            Color.Transparent),
+                        start = Offset(w * 1.35f - sp * 1.7f * w, cy),
+                        end = Offset(w * 1.35f - sp * 1.7f * w + 0.35f * w, h)),
                     topLeft = Offset(0f, cy),
                     size = androidx.compose.ui.geometry.Size(w, h - cy))
             }
         }
+
+        val creatureScale = ((h / density.density) / 300f)
+            .coerceIn(0.55f, 1.1f)
+        val buoyFracPre = crosshair ?: scrub
+        val buoyTPre = if (showCreatures && animateEntry && sceneT >= 0f && rv >= 1f) {
+            when {
+                buoyFracPre != null -> fromMillis +
+                    ((toMillis - fromMillis) * buoyFracPre).toLong()
+                nowMillis != null && nowMillis in fromMillis..toMillis ->
+                    nowMillis
+                else -> null
+            }
+        } else null
+        val buoyXPre = buoyTPre?.let { x(it) }
+        val buoyYPre = buoyTPre?.let { sampler.at(it) }?.let { y(it) }
 
         // extremum dots + labels — highs stack [time, height] above the dot,
         // lows stack [height, time] below it, matching the reference.
@@ -444,7 +553,15 @@ fun MiniCurve(
             val ex = x(e.epochMillis); val ey = y(e.heightMeters)
             val high = e.type == com.nicetide.tides.data.TideType.HIGH
             val dotC = if (high) markerHigh else markerLow
-            drawCircle(dotC.copy(alpha = labelA), dotR, Offset(ex, ey))
+            // gentle breathe — per-dot phase from its epoch minute so the
+            // field pulses asynchronously; two integer cycles per scene
+            // loop keeps the wrap seamless, static when ambient is off
+            val pulse = if (sceneT >= 0f) kotlin.math.sin(
+                sceneT * 6.2831855f * 2f +
+                hash01((e.epochMillis / 60_000L).toInt(), 17) *
+                    6.2831855f) else 0f
+            drawCircle(dotC.copy(alpha = labelA * (0.92f + 0.08f * pulse)),
+                dotR * (1f + 0.05f * pulse), Offset(ex, ey))
             if (labelDensity == "hidden") continue
             // the pin card already states this extremum's facts — drawing
             // the static stack too doubles the same information
@@ -464,17 +581,38 @@ fun MiniCurve(
             // the same stack order a low uses
             val resW = topEndReserve.width.toPx()
             val resH = topEndReserve.height.toPx()
+            // if the buoy sits near this extremum, lift high labels above the
+            // buoy's flag (or push low labels below the buoy's hull/wake) so
+            // the buoy never paints over the digits
+            val nearBuoy = buoyXPre != null && buoyYPre != null &&
+                kotlin.math.abs(ex - buoyXPre) < (tw / 2f + (22f * creatureScale).dp.toPx())
+            val anchorY = when {
+                nearBuoy && high -> minOf(ey, buoyYPre!! - (17f * creatureScale).dp.toPx())
+                nearBuoy && !high -> maxOf(ey, buoyYPre!! + (8f * creatureScale).dp.toPx())
+                else -> ey
+            }
             val stackTop = when {
-                !high -> ey + dotR + dotGap
-                labelDensity == "full" -> ey - dotR - dotGap - hp.descent() +
+                !high -> anchorY + dotR + dotGap
+                labelDensity == "full" -> anchorY - dotR - dotGap - hp.descent() +
                     hp.ascent() - tp.descent() - lineGap + tp.ascent()
-                else -> ey - dotR - dotGap - hp.descent() + hp.ascent()
+                else -> anchorY - dotR - dotGap - hp.descent() + hp.ascent()
             }
             val flipBelow = high && resW > 0f && stackTop < resH &&
                 ex + tw / 2 > w - resW - edgePad
             val rightCap = if (!flipBelow && resW > 0f && stackTop < resH)
                 w - resW - tw / 2 - edgePad else w - tw / 2 - edgePad
-            val lx = ex.coerceIn(tw / 2 + edgePad, rightCap)
+            var lx = ex.coerceIn(tw / 2 + edgePad, rightCap)
+            // if lifting above the buoy would clip the top of the canvas,
+            // slide the label horizontally clear of the buoy instead
+            val liftedTooHigh = nearBuoy && high && !flipBelow && stackTop < 4.dp.toPx()
+            val effAnchorY = if (liftedTooHigh) ey else anchorY
+            if (liftedTooHigh && buoyXPre != null) {
+                val clearance = tw / 2f + (22f * creatureScale).dp.toPx()
+                lx = if (ex >= buoyXPre)
+                    (buoyXPre + clearance).coerceAtMost(rightCap)
+                else
+                    (buoyXPre - clearance).coerceAtLeast(tw / 2 + edgePad)
+            }
             fun track(str: String, p: android.graphics.Paint, cx: Float,
                 baseline: Float) {
                 val half = p.measureText(str) / 2f
@@ -484,7 +622,7 @@ fun MiniCurve(
             if (high && !flipBelow) {
                 // block above the dot: height line sits just over the dot,
                 // time line a full line-height above it
-                val hBase = ey - dotR - dotGap - hp.descent()
+                val hBase = effAnchorY - dotR - dotGap - hp.descent()
                 if (labelDensity == "full") {
                     val tBase = hBase + hp.ascent() - tp.descent() - lineGap
                     drawContext.canvas.nativeCanvas.drawText(timeStr, lx, tBase, tp)
@@ -493,7 +631,10 @@ fun MiniCurve(
                 drawContext.canvas.nativeCanvas.drawText(hStr, lx, hBase, hp)
                 track(hStr, hp, lx, hBase)
             } else {
-                val hBase = ey + dotR + dotGap - hp.ascent()
+                val lowY = if (nearBuoy && flipBelow && buoyYPre != null)
+                    maxOf(ey, buoyYPre + (8f * creatureScale).dp.toPx())
+                else effAnchorY
+                val hBase = lowY + dotR + dotGap - hp.ascent()
                 drawContext.canvas.nativeCanvas.drawText(hStr, lx, hBase, hp)
                 track(hStr, hp, lx, hBase)
                 if (labelDensity == "full") {
@@ -515,6 +656,75 @@ fun MiniCurve(
                 }
                 drawCircle(Color.White, 5.2f.dp.toPx(), Offset(nx, ny))
                 drawCircle(Color(nowArgb), 3.6f.dp.toPx(), Offset(nx, ny))
+            }
+        }
+
+        // ---- living ocean: the buoy rides the waterline at the scrub
+        // cursor (or "now" at rest); the crab patrols the seabed. Today
+        // hero only — Tables day cards keep the static curve ----
+        if (showCreatures && animateEntry && sceneT >= 0f && rv >= 1f) {
+            val phase = sceneT * 6.2831855f
+            val buoyFrac = crosshair ?: scrub
+            val buoyT = when {
+                buoyFrac != null -> fromMillis +
+                    ((toMillis - fromMillis) * buoyFrac).toLong()
+                nowMillis != null && nowMillis in fromMillis..toMillis ->
+                    nowMillis
+                else -> null
+            }
+            val bh = buoyT?.let { sampler.at(it) }
+            if (buoyT != null && bh != null) {
+                val swell = (seaState?.swellHeightM ?: 0.6)
+                    .coerceIn(0.0, 4.0)
+                val bobAmp = with(density) {
+                    (1.2f + swell * 0.9f).dp.toPx() }
+                val bx = x(buoyT)
+                val waterY = y(bh) + kotlin.math.sin(phase) * bobAmp
+                val rock = kotlin.math.sin(phase * 2f + 1.1f) * 7f
+                // trailing wake rings first so the hull draws over them
+                drawBuoyWake(bx, waterY, sceneT, density,
+                    wakeColor.copy(alpha = labelA))
+                drawBuoy(Offset(bx, waterY), rock, density,
+                    buoyHull.copy(alpha = labelA),
+                    buoyFloat.copy(alpha = labelA),
+                    cs.primary.copy(alpha = labelA), creatureScale)
+            }
+            if (crabT >= 0f) {
+                val crabHalf = with(density) { (18f * creatureScale).dp.toPx() }
+                // two ~1.8s pause-and-scratch windows per 30s loop hold
+                // the patrol still while the legs stop — pure function
+                // of crabT so the gate is seamless at every wrap
+                fun winDist(t: Float, a: Float, b: Float) = when {
+                    t < a -> a - t; t > b -> t - b; else -> 0f }
+                val scratch = (1f - minOf(
+                    winDist(crabT, 0.31f, 0.37f),
+                    winDist(crabT, 0.81f, 0.87f)) / 0.02f)
+                    .coerceIn(0f, 1f)
+                val still = 1f - scratch
+                // patrol clock — compresses crabT around the scratch
+                // windows so position holds while the crab pauses
+                val patrolT = when {
+                    crabT < 0.31f -> crabT / 0.88f
+                    crabT < 0.37f -> 0.31f / 0.88f
+                    crabT < 0.81f -> 0.31f / 0.88f + (crabT - 0.37f) / 0.88f
+                    crabT < 0.87f -> 0.31f / 0.88f + (0.81f - 0.37f) / 0.88f
+                    else -> 0.31f / 0.88f + (0.81f - 0.37f) / 0.88f +
+                        (crabT - 0.87f) / 0.88f
+                }.coerceIn(0f, 1f)
+                val tri = 1f - kotlin.math.abs(1f - 2f * patrolT)
+                val spanX = (w - crabHalf * 2f).coerceAtLeast(0f)
+                val cx = crabHalf + tri * spanX
+                val dir = if (patrolT < 0.5f) 1f else -1f
+                val scurry = kotlin.math.sin(crabT * 6.2831855f * 8f) *
+                    with(density) { 1.1.dp.toPx() } * still
+                // seabed: just above the bottom overlay reserve so the
+                // patrol stays on open water, not under the glance row
+                val seabedY = h - bottomReserve.toPx() -
+                    with(density) { 11.dp.toPx() }
+                drawCrab(Offset(cx, seabedY + scurry -
+                    scratch * with(density) { 0.8.dp.toPx() }),
+                    dir, density, crabColor.copy(alpha = labelA),
+                    creatureScale)
             }
         }
 

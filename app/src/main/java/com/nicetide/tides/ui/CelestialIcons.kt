@@ -1,9 +1,12 @@
 package com.nicetide.tides.ui
 
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.size
@@ -24,20 +27,42 @@ import kotlin.math.PI
  */
 object CelestialIcons {
 
-    /** Sun: filled disc + 8 rounded rays. [r] is the disc radius in px. */
+    /** Sun: luminous gradient disc + feathered radial glow + 8 tapered rays. */
     fun drawSun(c: Canvas, cx: Float, cy: Float, r: Float, color: Int, rising: Boolean?) {
-        val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color; style = Paint.Style.FILL
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = RadialGradient(
+                cx, cy, r * 2.1f,
+                intArrayOf(
+                    (color and 0x00FFFFFF) or 0x44000000,
+                    (color and 0x00FFFFFF) or 0x16000000,
+                    color and 0x00FFFFFF,
+                ),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
         }
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color; style = Paint.Style.STROKE
-            strokeWidth = r * 0.28f; strokeCap = Paint.Cap.ROUND
+        c.drawCircle(cx, cy, r * 2.1f, glow)
+        val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = (color and 0x00FFFFFF) or 0xE0000000.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = r * 0.22f
+            strokeCap = Paint.Cap.ROUND
         }
         for (i in 0 until 8) {
             val a = i * PI / 4
             val dx = cos(a).toFloat(); val dy = kotlin.math.sin(a).toFloat()
-            c.drawLine(cx + dx * r * 1.45f, cy + dy * r * 1.45f,
-                cx + dx * r * 1.95f, cy + dy * r * 1.95f, stroke)
+            val outer = if (i % 2 == 0) 1.92f else 1.68f
+            c.drawLine(cx + dx * r * 1.32f, cy + dy * r * 1.32f,
+                cx + dx * r * outer, cy + dy * r * outer, rayPaint)
+        }
+        val topCol = if (rising == false) 0xFFFFE082.toInt() else 0xFFFFF8C9.toInt()
+        val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = LinearGradient(
+                cx, cy - r, cx, cy + r,
+                topCol, color, Shader.TileMode.CLAMP,
+            )
         }
         c.drawCircle(cx, cy, r, disc)
         if (rising != null) drawDirectionCue(c, cx, cy, r, color, rising)
@@ -131,51 +156,119 @@ object CelestialIcons {
     }
 
     /**
-     * Modern chart marker for sunrise/sunset — a soft halo behind a
-     * semi-sun cresting a horizon baseline, with three short ray ticks.
-     * [rising] adds the small ▲/▼ cue beneath the baseline.
+     * High-craft chart & instrument glyph for sunrise/sunset — feathered
+     * radial bloom (zero hard circle edge), a vertical-gradient solar disc
+     * cresting a luminous horizon bar, 7 alternating rays fanned across the
+     * upper hemisphere, and two subtle water-reflection shimmer glints below
+     * the horizon. [rising] adds the small ▲/▼ cue beneath the baseline.
      */
     fun drawSunMarker(c: Canvas, cx: Float, cy: Float, r: Float, color: Int, rising: Boolean?) {
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color; style = Paint.Style.FILL }
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color; style = Paint.Style.STROKE
-            strokeWidth = r * 0.16f; strokeCap = Paint.Cap.ROUND }
-        // halo
-        fill.alpha = 36
-        c.drawCircle(cx, cy, r * 1.9f, fill)
-        fill.alpha = 255
-        // horizon baseline — the semi-sun crests it
-        val hy = cy + r * 0.5f
-        c.drawLine(cx - r * 1.5f, hy, cx + r * 1.5f, hy, stroke)
-        c.save()
-        c.clipRect(cx - r * 1.15f, cy - r * 1.25f, cx + r * 1.15f, hy)
-        c.drawCircle(cx, cy + r * 0.32f, r * 0.82f, fill)
-        c.restore()
-        // three ray ticks fanned above the semi-sun
-        for (aDeg in intArrayOf(218, 270, 322)) {
-            val a = aDeg * PI / 180
-            val dx = cos(a).toFloat(); val dy = kotlin.math.sin(a).toFloat()
-            c.drawLine(cx + dx * r * 1.08f, cy + r * 0.32f + dy * r * 1.08f,
-                cx + dx * r * 1.42f, cy + r * 0.32f + dy * r * 1.42f, stroke)
+        val isSunset = color == SUNSET || rising == false
+        val coreTop = if (isSunset) 0xFFFFDF85.toInt() else 0xFFFFF9D2.toInt()
+        val coreBot = if (isSunset) 0xFFFF5E3A.toInt() else 0xFFFFA726.toInt()
+        val rgb = color and 0x00FFFFFF
+        val hy = cy + r * 0.42f
+        val sunCy = hy + r * 0.08f
+        val sunR = r * 0.96f
+
+        // 1. Soft feathered radial bloom (no hard circle edge)
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = RadialGradient(
+                cx, hy - r * 0.2f, r * 2.25f,
+                intArrayOf(
+                    rgb or 0x48000000,
+                    rgb or 0x1A000000,
+                    rgb,
+                ),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP,
+            )
         }
-        if (rising != null) cueAt(c, cx, hy + r * 0.42f, r * 0.52f, color, rising)
+        c.drawCircle(cx, hy - r * 0.2f, r * 2.25f, glow)
+
+        // 2. 7 alternating tapered rays fanned above the horizon
+        val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = rgb or 0xDC000000.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = r * 0.17f
+            strokeCap = Paint.Cap.ROUND
+        }
+        val rayAngles = intArrayOf(196, 220, 245, 270, 295, 320, 344)
+        for (i in rayAngles.indices) {
+            val a = rayAngles[i] * PI / 180.0
+            val dx = cos(a).toFloat()
+            val dy = kotlin.math.sin(a).toFloat()
+            val r0 = sunR * 1.18f
+            val r1 = sunR * (if (i % 2 == 1) 1.62f else 1.42f)
+            val y0 = sunCy + dy * r0
+            val y1 = sunCy + dy * r1
+            if (y0 <= hy && y1 <= hy) {
+                rayPaint.alpha = if (i == 3) 235 else if (i % 2 == 1) 205 else 165
+                c.drawLine(cx + dx * r0, y0, cx + dx * r1, y1, rayPaint)
+            }
+        }
+
+        // 3. Gradient solar dome clipped cleanly at the horizon
+        val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = LinearGradient(
+                cx, hy - sunR, cx, hy + sunR * 0.25f,
+                coreTop, coreBot, Shader.TileMode.CLAMP,
+            )
+        }
+        c.save()
+        c.clipRect(cx - r * 1.6f, cy - r * 1.8f, cx + r * 1.6f, hy)
+        c.drawCircle(cx, sunCy, sunR, discPaint)
+        c.restore()
+
+        // 4. Feathered horizon baseline + water reflection glints
+        val horizonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = r * 0.18f
+            strokeCap = Paint.Cap.ROUND
+            shader = LinearGradient(
+                cx - r * 1.65f, hy, cx + r * 1.65f, hy,
+                intArrayOf(rgb or 0x28000000, rgb or 0xF0000000.toInt(), rgb or 0x28000000),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawLine(cx - r * 1.6f, hy, cx + r * 1.6f, hy, horizonPaint)
+
+        val glintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = rgb or 0x78000000
+            style = Paint.Style.STROKE
+            strokeWidth = r * 0.13f
+            strokeCap = Paint.Cap.ROUND
+        }
+        c.drawLine(cx - r * 0.82f, hy + r * 0.36f, cx + r * 0.82f, hy + r * 0.36f, glintPaint)
+        glintPaint.alpha = 68
+        c.drawLine(cx - r * 0.44f, hy + r * 0.66f, cx + r * 0.44f, hy + r * 0.66f, glintPaint)
+
+        if (rising != null) cueAt(c, cx, hy + r * 0.82f, r * 0.48f, color, rising)
     }
 
     /**
-     * Modern chart marker for moonrise/moonset — halo + the true phase
-     * disc + a hairline ring. The shading stays continuous (terminator
-     * ellipse via [moonPath]), so every phase renders exactly rather than
-     * snapping to eight bucket icons.
+     * Modern chart marker for moonrise/moonset — feathered radial halo + the
+     * true phase disc + a hairline ring.
      */
     fun drawMoonMarker(
         c: Canvas, cx: Float, cy: Float, r: Float,
         phase: MoonPhase?, illumination: Double?,
         litColor: Int, darkColor: Int, rising: Boolean?,
     ) {
+        val rgb = litColor and 0x00FFFFFF
         val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = litColor; style = Paint.Style.FILL; alpha = 30 }
-        c.drawCircle(cx, cy, r * 1.8f, halo)
+            style = Paint.Style.FILL
+            shader = RadialGradient(
+                cx, cy, r * 2.0f,
+                intArrayOf(rgb or 0x38000000, rgb or 0x12000000, rgb),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        c.drawCircle(cx, cy, r * 2.0f, halo)
         drawMoon(c, cx, cy, r, phase, illumination, litColor, darkColor, null)
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = litColor; style = Paint.Style.STROKE

@@ -319,20 +319,22 @@ fun LocationsScreen(
         )
 
         // Station Atlas — browse every NOAA prediction station on a map
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            shape = RoundedCornerShape(12.dp),
+        GlassCard(
+            corner = 16.dp,
             modifier = Modifier.widthIn(max = CONTENT_MAX_W)
                 .fillMaxWidth().padding(bottom = 8.dp)
                 .clickable { atlasOpen = true },
         ) {
             ListItem(
-                headlineContent = { Text("Station atlas") },
+                headlineContent = { Text("Station atlas", fontWeight = androidx.compose.ui.text.font.FontWeight.Medium) },
                 supportingContent = {
                     Text("Browse ~3,500 NOAA tide stations on a map",
                         style = MaterialTheme.typography.bodySmall)
                 },
-                leadingContent = { Icon(Icons.Outlined.Map, null) },
+                leadingContent = {
+                    Icon(Icons.Outlined.Map, null,
+                        tint = MaterialTheme.colorScheme.primary)
+                },
                 colors = ListItemDefaults.colors(
                     containerColor = Color.Transparent),
             )
@@ -426,10 +428,8 @@ fun LocationsScreen(
                     }
                 }
                 item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                            .copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(12.dp),
+                    GlassCard(
+                        corner = 16.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {
@@ -475,10 +475,8 @@ fun LocationsScreen(
                                 bottom = 2.dp))
                     }
                     item {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant
-                                .copy(alpha = 0.55f),
-                            shape = RoundedCornerShape(12.dp),
+                        GlassCard(
+                            corner = 16.dp,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column {
@@ -581,10 +579,8 @@ fun LocationsScreen(
                         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
                 }
                 item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                            .copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(12.dp),
+                    GlassCard(
+                        corner = 16.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {
@@ -632,10 +628,8 @@ fun LocationsScreen(
                     }
                 }
                 item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                            .copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(12.dp),
+                    GlassCard(
+                        corner = 16.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {
@@ -699,10 +693,8 @@ fun LocationsScreen(
                     }
                 }
                 item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                            .copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(12.dp),
+                    GlassCard(
+                        corner = 16.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {

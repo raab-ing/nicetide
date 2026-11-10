@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,6 +25,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -301,6 +305,7 @@ fun SolunarScreen(
  */
 @Composable
 private fun SkyEventsCard(today: LocalDate) {
+    val context = LocalContext.current
     val events = remember(today) {
         com.nicetide.tides.data.SkyEvents.upcoming(today, 4) }
     if (events.isEmpty()) return
@@ -311,7 +316,8 @@ private fun SkyEventsCard(today: LocalDate) {
             color = dim, modifier = Modifier.padding(bottom = 6.dp))
         events.forEachIndexed { i, e ->
             val days = java.time.temporal.ChronoUnit.DAYS.between(today, e.date)
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                .clickable { openUrl(context, e.url) },
                 verticalAlignment = Alignment.CenterVertically) {
                 when (e.kind) {
                     com.nicetide.tides.data.SkyEvents.SkyEvent.Kind
@@ -348,6 +354,9 @@ private fun SkyEventsCard(today: LocalDate) {
                     }, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary)
                 }
+                Icon(Icons.Outlined.OpenInNew, contentDescription = null,
+                    tint = dim.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(start = 8.dp).size(13.dp))
             }
             if (i < events.size - 1) androidx.compose.material3
                 .HorizontalDivider(color = MaterialTheme.colorScheme.onSurface
@@ -439,6 +448,7 @@ private fun LaunchesCard(
     timeFormat: String,
     now: Long,
 ) {
+    val context = LocalContext.current
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
     val fmt = DateTimeFormatter.ofPattern(
         if (timeFormat == "24") "EEE MMM d · HH:mm" else "EEE MMM d · h:mm a",
@@ -447,7 +457,8 @@ private fun LaunchesCard(
         Text("ROCKET LAUNCHES", style = MaterialTheme.typography.labelMedium,
             color = dim, modifier = Modifier.padding(bottom = 6.dp))
         launches.take(5).forEachIndexed { i, l ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                .clickable { l.pageUrl?.let { openUrl(context, it) } },
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(l.name, style = MaterialTheme.typography.bodyMedium,
@@ -463,7 +474,7 @@ private fun LaunchesCard(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    val approx = l.netPrecision !in listOf("MIN", "HOUR", "SEC")
+                    val approx = !l.hasFirmNet
                     Text(
                         (if (approx) "≈ " else "") +
                             Instant.ofEpochMilli(l.netMillis).atZone(offset)
@@ -483,6 +494,10 @@ private fun LaunchesCard(
                         }
                     }
                 }
+                if (l.pageUrl != null) Icon(Icons.Outlined.OpenInNew,
+                    contentDescription = null,
+                    tint = dim.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(start = 8.dp).size(13.dp))
             }
             if (i < minOf(launches.size, 5) - 1) androidx.compose.material3
                 .HorizontalDivider(color = MaterialTheme.colorScheme.onSurface
@@ -492,6 +507,16 @@ private fun LaunchesCard(
             style = MaterialTheme.typography.labelSmall,
             color = dim.copy(alpha = 0.6f),
             modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** Open [url] in the user's browser — silent no-op when no handler
+ *  exists (e.g. a stripped-down ROM without a browser). */
+private fun openUrl(context: android.content.Context, url: String) {
+    if (url.isBlank()) return
+    runCatching {
+        context.startActivity(android.content.Intent(
+            android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
     }
 }
 
@@ -629,22 +654,35 @@ private fun SunGeometry(
     val goldAm = day.sunrise?.let { it to m(84.0, true) }
     val goldPm = m(84.0, false)?.let { it to day.sunset }
 
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Column(Modifier.weight(1f)) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text("Golden hour", style = MaterialTheme.typography.labelSmall,
                 color = dim)
-            Text(
-                buildList {
-                    goldAm?.let { (a, b) ->
-                        if (b != null && b > a) add(
-                            "${Format.time(a, offset, timeFormat).lowercase(Locale.US)} – " +
-                                Format.time(b, offset, timeFormat).lowercase(Locale.US)) }
-                    goldPm?.let { (a, b) ->
-                        if (b != null && b > a) add(
-                            "${Format.time(a, offset, timeFormat).lowercase(Locale.US)} – " +
-                                Format.time(b, offset, timeFormat).lowercase(Locale.US)) }
-                }.joinToString("   ").ifBlank { "—" },
-                style = MaterialTheme.typography.labelLarge)
+            val windows = buildList {
+                goldAm?.let { (a, b) ->
+                    if (b != null && b > a) add(
+                        "${Format.time(a, offset, timeFormat).lowercase(Locale.US)} – " +
+                            Format.time(b, offset, timeFormat).lowercase(Locale.US)) }
+                goldPm?.let { (a, b) ->
+                    if (b != null && b > a) add(
+                        "${Format.time(a, offset, timeFormat).lowercase(Locale.US)} – " +
+                            Format.time(b, offset, timeFormat).lowercase(Locale.US)) }
+            }
+            if (windows.isEmpty()) {
+                Text("—", style = MaterialTheme.typography.labelLarge)
+            } else {
+                windows.forEach { w ->
+                    Text(
+                        w,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFeatureSettings = "tnum"),
+                    )
+                }
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             Text("Rises / sets", style = MaterialTheme.typography.labelSmall,
@@ -652,7 +690,8 @@ private fun SunGeometry(
             Text(
                 "${bearing(day.sunrise) ?: "—"}  /  " +
                     (bearing(day.sunset) ?: "—"),
-                style = MaterialTheme.typography.labelLarge)
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFeatureSettings = "tnum"))
         }
     }
 }
@@ -687,15 +726,23 @@ private fun TwilightGrid(
         for ((dawnLabel, dawnTime, dusk) in rows) {
             Row(Modifier.fillMaxWidth()) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(dawnTime, style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        dawnTime,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.width(68.dp),
+                    )
                     Text(dawnLabel, style = MaterialTheme.typography.labelSmall, color = dim)
                 }
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(dusk.second, style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        dusk.second,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.width(68.dp),
+                    )
                     Text(dusk.first, style = MaterialTheme.typography.labelSmall, color = dim)
                 }
             }
@@ -842,7 +889,7 @@ private fun MoonGeometry(
             }
             if (lat != null && lon != null) {
                 day?.moonrise?.let { r ->
-                    Column(horizontalAlignment = Alignment.End) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                         Text("Rises",
                             style = MaterialTheme.typography.labelSmall,
                             color = dim)
@@ -850,7 +897,8 @@ private fun MoonGeometry(
                             .moonAltAz(r, lat, lon)
                         Text(if (alt > -3) "%d° %s".format(az.roundToInt(),
                             compass16(az)) else "—",
-                            style = MaterialTheme.typography.labelLarge)
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFeatureSettings = "tnum"))
                     }
                 }
             }

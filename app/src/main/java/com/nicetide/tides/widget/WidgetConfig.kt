@@ -146,6 +146,22 @@ data class WidgetConfig(
             "quake" to "Earthquakes",
         )
 
+        /** App theme id → widget theme key. "system" has no fixed palette —
+         *  it resolves against [systemDark]; unknown ids fall back to the
+         *  designed "ocean" look. Shared by the settings "match widgets"
+         *  prompt and the notification surfaces so they can't drift. */
+        fun themeKeyFor(appTheme: String, systemDark: Boolean): String = when (appTheme) {
+            "midnight", "abyss" -> "midnight"
+            "arctic" -> "daylight"
+            "seaglass" -> "seaglass"
+            "sunset" -> "sunset"
+            "pacific" -> "pacific"
+            "aurora" -> "aurora"
+            "minimal" -> "minimal"
+            "system" -> if (systemDark) "midnight" else "daylight"
+            else -> "ocean"
+        }
+
         /** Swatches offered for text / background / curve overrides. */
         val FONT_COLORS = listOf(
             0xFFFFFFFF, 0xFFEAF6FD, 0xFF9FB8C8, 0xFF4FC3F7,

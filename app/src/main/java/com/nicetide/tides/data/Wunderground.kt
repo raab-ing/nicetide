@@ -16,13 +16,15 @@ import okhttp3.OkHttpClient
  * verified live for San Diego (10 nearest PWS, full current obs).
  *
  * The default key is the one wunderground.com's own web client sends on
- * every request — a public identifier, not a secret. A user-supplied WU API
- * key (issued free to PWS contributors) can override it in Settings.
+ * every request — a public identifier, not a secret. It rotates whenever
+ * WU ships a new web frontend (the previous key started returning 401 in
+ * late 2026); a user-supplied WU API key (free at
+ * wunderground.com/member/api-keys) can override it in Settings.
  */
 object Wunderground {
 
     /** wunderground.com's web-app key — public by construction. */
-    const val DEFAULT_KEY = "e1f10a1e78da46f5b10a1e78da96f525"
+    const val DEFAULT_KEY = "f6d2efe5720d47ea92efe5720df7eaa8"
 
     private const val BASE = "https://api.weather.com"
 

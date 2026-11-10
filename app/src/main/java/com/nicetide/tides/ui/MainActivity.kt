@@ -1,6 +1,7 @@
 package com.nicetide.tides.ui
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -10,6 +11,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -75,6 +77,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
@@ -136,6 +139,7 @@ class MainActivity : ComponentActivity() {
         // refresh/alerts worker runs even with no widgets placed
         WidgetUpdateWorker.schedule(this)
         TideAlerts.ensureChannel(this)
+        com.nicetide.tides.notify.SkyAlerts.ensureChannel(this)
         // long-press launcher shortcuts — Today / Charts / Forecast quick
         // actions riding the same EXTRA_ROUTE deep links the widgets use
         com.nicetide.tides.AppShortcuts.install(this)
@@ -524,9 +528,15 @@ fun NiceTideApp(
                                             com.nicetide.tides.data.WeatherReport?>(
                                             null, d.locationSlug, d.fetchedAt,
                                             "temp" in state.chartLanes,
-                                            "humidity" in state.chartLanes) {
+                                            "humidity" in state.chartLanes,
+                                            state.motion == "full") {
+                                        // lanes need it for temp/humidity;
+                                        // motion=="full" wants it for the
+                                        // ambient weather scene — the repo
+                                        // caches the report 30 min either way
                                         if (("temp" in state.chartLanes ||
-                                            "humidity" in state.chartLanes) &&
+                                            "humidity" in state.chartLanes ||
+                                            state.motion == "full") &&
                                             d.latitude != null &&
                                             d.longitude != null) {
                                             value = vm.loadWeather(
@@ -583,6 +593,21 @@ fun NiceTideApp(
                                                     modifier = Modifier.fillMaxSize())
                                             }
                                         }
+                                        // ambient weather scene over the
+                                        // curve — under the lanes, over the
+                                        // chart; no-ops without a report
+                                        WeatherParticles(
+                                            scene = androidx.compose.runtime
+                                                .remember(laneReport, state.now) {
+                                                com.nicetide.tides.data
+                                                    .sceneWeather(laneReport,
+                                                        state.now) },
+                                            daylight = com.nicetide.tides.data
+                                                .daylightNow(d.days,
+                                                    state.now,
+                                                    Format.displayOffset(
+                                                        d, state.timeZone)),
+                                            modifier = Modifier.fillMaxSize())
                                     }
                                     if (lanesMode) ChartLanes(
                                         lanes = state.chartLanes,
@@ -738,11 +763,7 @@ private fun AppHeader(
                 spinning = state.refreshing)
             Spacer(Modifier.width(10.dp))
             val stale = state.data != null && state.error != null
-            // on the ocean window the masthead owns the place — the compact
-            // pill would just repeat the title beside it
-            if (route == "today") {
-                Spacer(Modifier.weight(1f))
-            } else LocationPill(
+            LocationPill(
                 title = state.location.name,
                 subtitle = state.data?.let { d ->
                     val region = d.locationName.substringAfter(",", "").trim()
@@ -815,9 +836,10 @@ private fun ScreenBody(
         indicator = {
             // the house indicator: a travelling waterline in a glass pill,
             // surfacing as the pull deepens — not M3's stock spinner.
-            // Suppressed while data==null: the centered loader owns the
-            // initial-load state; two indicators read as a bug.
-            val a = if (data == null) 0f else if (state.refreshing) 1f
+            // Suppressed while data==null (the centered loader owns the
+            // initial-load state) and while refreshing (the frost veil
+            // owns it) — two indicators read as a bug.
+            val a = if (data == null || state.refreshing) 0f
                 else prState.distanceFraction.coerceIn(0f, 1f)
             if (a > 0f) {
                 Box(
@@ -840,31 +862,107 @@ private fun ScreenBody(
             }
         },
     ) {
-        Column(Modifier.fillMaxSize()) {
-            StaleBanner(state, onRetry = { vm.refresh(true) })
-            // Debounced loader: a warm-cache open lands content with zero
-            // spinner flash — the loader only earns the screen after ~350ms.
-            // Once visible it holds ≥1.4s so a status line actually reads
-            // instead of vanishing mid-quip. Errors show immediately.
-            var loaderUp by remember { mutableStateOf(false) }
-            var loaderShownAt by remember { mutableLongStateOf(0L) }
-            androidx.compose.runtime.LaunchedEffect(data == null) {
-                if (data == null) {
-                    kotlinx.coroutines.delay(350)
-                    loaderShownAt = System.currentTimeMillis()
-                    loaderUp = true
-                } else if (loaderUp) {
-                    val hold = 1400L - (System.currentTimeMillis() - loaderShownAt)
-                    if (hold > 0) kotlinx.coroutines.delay(hold)
-                    loaderUp = false
+        // refresh veil — while a reload is in flight the page frosts over
+        // (real backdrop blur on API 31+, theme-tint scrim everywhere) and
+        // a centered glass card owns the "working" state
+        val scrimmed = data != null && state.refreshing
+        val scrimAlpha by animateFloatAsState(
+            if (scrimmed) 1f else 0f,
+            motionSpec(tween(TideMotion.SETTLE, easing = TideMotion.EaseOut)),
+            label = "refreshVeil")
+        val blurRadius by animateDpAsState(
+            if (scrimmed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                24.dp else 0.dp,
+            motionSpec(tween(TideMotion.MORPH, easing = TideMotion.EaseOut)),
+            label = "refreshBlur")
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize()
+                    .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                        Modifier.blur(blurRadius) else Modifier),
+            ) {
+                StaleBanner(state, onRetry = { vm.refresh(true) })
+                // Debounced loader: a warm-cache open lands content with zero
+                // spinner flash — the loader only earns the screen after ~350ms.
+                // Once visible it holds ≥1.4s so a status line actually reads
+                // instead of vanishing mid-quip. Errors show immediately.
+                var loaderUp by remember { mutableStateOf(false) }
+                var loaderShownAt by remember { mutableLongStateOf(0L) }
+                androidx.compose.runtime.LaunchedEffect(data == null) {
+                    if (data == null) {
+                        kotlinx.coroutines.delay(350)
+                        loaderShownAt = System.currentTimeMillis()
+                        loaderUp = true
+                    } else if (loaderUp) {
+                        val hold = 1400L -
+                            (System.currentTimeMillis() - loaderShownAt)
+                        if (hold > 0) kotlinx.coroutines.delay(hold)
+                        loaderUp = false
+                    }
+                }
+                if (data != null && !loaderUp) {
+                    Box(Modifier.weight(1f)) { content(data) }
+                } else if (loaderUp || state.error != null) {
+                    LoadingOrError(state, onRetry = { vm.refresh(true) })
+                } else {
+                    Spacer(Modifier.weight(1f))   // debounce window — blank
                 }
             }
-            if (data != null && !loaderUp) {
-                Box(Modifier.weight(1f)) { content(data) }
-            } else if (loaderUp || state.error != null) {
-                LoadingOrError(state, onRetry = { vm.refresh(true) })
-            } else {
-                Spacer(Modifier.weight(1f))   // debounce window — blank
+            if (scrimAlpha > 0f) RefreshVeil(scrimAlpha)
+        }
+    }
+}
+
+/**
+ * Frosted refresh veil — a theme-tinted scrim over the blurred page with the
+ * house waterline loader in a glass card at center. iOS-style refresh
+ * feedback in NiceTide's own material: the scrim is the theme's surface
+ * color so the frost reads as the same water the app already lives in,
+ * heavier toward the top where the eye lands first.
+ */
+@Composable
+private fun RefreshVeil(alpha: Float) {
+    val surface = MaterialTheme.colorScheme.surface
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { this.alpha = alpha }
+            // swallow every touch — stale content must not be poked
+            // mid-refresh; the header above stays live and keeps spinning
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            }
+            .background(
+                Brush.verticalGradient(listOf(
+                    surface.copy(alpha = 0.74f),
+                    surface.copy(alpha = 0.56f),
+                ))
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = surface.copy(alpha = 0.94f),
+            border = glassBorder(),
+            modifier = Modifier.graphicsLayer {
+                val s = 0.9f + 0.1f * alpha
+                scaleX = s; scaleY = s
+            },
+        ) {
+            Column(
+                Modifier.padding(horizontal = 30.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                WaterlineLoader()
+                Spacer(Modifier.height(10.dp))
+                // same rotating quips as the cold-start loader — the joke
+                // pool is the app's voice; constrain the width so long
+                // lines wrap inside the card instead of stretching it
+                Box(Modifier.widthIn(max = 340.dp)) { LoadingQuip() }
             }
         }
     }
@@ -1047,64 +1145,58 @@ private fun LoadingOrError(state: TideViewModel.UiState, onRetry: (() -> Unit)? 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 WaterlineLoader()
                 Spacer(Modifier.height(10.dp))
-                // rotating quips — every rotation picks a fresh random
-                // line (not a fixed shuffle walked in order), rerolling
-                // an immediate repeat; reduced motion gets one random
-                // line instead of the crossfade rotation
-                val ambient = motionEnabled()
-                var lineIdx by androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableIntStateOf(
-                        LOADING_LINES.indices.random()) }
-                androidx.compose.runtime.LaunchedEffect(ambient) {
-                    while (ambient) {
-                        kotlinx.coroutines.delay(3000)
-                        var next = LOADING_LINES.indices.random()
-                        while (next == lineIdx)
-                            next = LOADING_LINES.indices.random()
-                        lineIdx = next
-                    }
-                }
-                val line = LOADING_LINES[lineIdx]
-                if (ambient) {
-                    androidx.compose.animation.AnimatedContent(
-                        targetState = line,
-                        transitionSpec = {
-                            (androidx.compose.animation.slideInVertically(
-                                androidx.compose.animation.core.tween(
-                                    TideMotion.SNAPPY)) { it / 3 } +
-                                androidx.compose.animation.fadeIn(
-                                    androidx.compose.animation.core.tween(
-                                        TideMotion.SNAPPY)))
-                            .togetherWith(
-                                androidx.compose.animation.slideOutVertically(
-                                    androidx.compose.animation.core.tween(
-                                        TideMotion.SNAPPY)) { -it / 3 } +
-                                androidx.compose.animation.fadeOut(
-                                    androidx.compose.animation.core.tween(
-                                        TideMotion.SNAPPY)))
-                        },
-                        label = "loadingLine",
-                    ) { txt ->
-                        Text(txt,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style
-                                .TextAlign.Center,
-                            maxLines = 2,
-                            modifier = Modifier
-                                .padding(horizontal = 40.dp))
-                    }
-                } else {
-                    Text(line,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style
-                            .TextAlign.Center,
-                        maxLines = 2,
-                        modifier = Modifier.padding(horizontal = 40.dp))
-                }
+                LoadingQuip()
             }
         }
+    }
+}
+
+/** Rotating quips under the waterline loader — shared by the cold-start
+ *  loader and the refresh veil. Every rotation picks a fresh random line
+ *  (not a fixed shuffle walked in order), rerolling an immediate repeat;
+ *  reduced motion gets one random line instead of the crossfade rotation. */
+@Composable
+private fun LoadingQuip() {
+    val ambient = motionEnabled()
+    var lineIdx by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableIntStateOf(
+            LOADING_LINES.indices.random()) }
+    androidx.compose.runtime.LaunchedEffect(ambient) {
+        while (ambient) {
+            kotlinx.coroutines.delay(3000)
+            var next = LOADING_LINES.indices.random()
+            while (next == lineIdx)
+                next = LOADING_LINES.indices.random()
+            lineIdx = next
+        }
+    }
+    val line = LOADING_LINES[lineIdx]
+    if (ambient) {
+        AnimatedContent(
+            targetState = line,
+            transitionSpec = {
+                (slideInVertically(tween(TideMotion.SNAPPY)) { it / 3 } +
+                    fadeIn(tween(TideMotion.SNAPPY)))
+                .togetherWith(
+                    slideOutVertically(tween(TideMotion.SNAPPY)) { -it / 3 } +
+                        fadeOut(tween(TideMotion.SNAPPY)))
+            },
+            label = "loadingLine",
+        ) { txt ->
+            Text(txt,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2,
+                modifier = Modifier.padding(horizontal = 40.dp))
+        }
+    } else {
+        Text(line,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 2,
+            modifier = Modifier.padding(horizontal = 40.dp))
     }
 }
 
