@@ -388,15 +388,37 @@ fun TideChart(
             // the night's real length instead of feathering it away
             val feather = min(with(density) { 9.dp.toPx() }, bw / 4f)
             val f = feather / bw
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    0f to Color.Transparent, f to nightShade,
-                    (1f - f) to nightShade, 1f to Color.Transparent,
-                    startX = bx0, endX = bx1,
-                ),
-                topLeft = Offset(bx0, 0f),
-                size = androidx.compose.ui.geometry.Size(bw, padTopPx + chartH),
-            )
+            // slice stack melts the band's top edge into the sky and its
+            // bottom into the axis — a hard rectangle reads as a bug,
+            // not night. Same smoothstep/linear recipe as MiniCurve so
+            // Charts and Today dissolve identically
+            val bandH = padTopPx + chartH
+            val fadeStart = bandH * 0.90f
+            val fadeEnd = bandH * 0.985f
+            val slices = 48
+            val sliceH = bandH / slices
+            for (i in 0 until slices) {
+                val mid = (i + 0.5f) / slices
+                val tTop = (mid / 0.22f).coerceIn(0f, 1f)
+                val vFade = tTop * tTop * (3f - 2f * tTop)
+                val sliceMidY = i * sliceH + sliceH * 0.5f
+                val bFade = when {
+                    sliceMidY <= fadeStart -> 1f
+                    sliceMidY >= fadeEnd -> 0f
+                    else -> (fadeEnd - sliceMidY) / (fadeEnd - fadeStart)
+                }
+                val a = vFade * bFade
+                if (a <= 0f) continue
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0f to Color.Transparent, f to nightShade,
+                        (1f - f) to nightShade, 1f to Color.Transparent,
+                        startX = bx0, endX = bx1,
+                    ),
+                    topLeft = Offset(bx0, i * sliceH),
+                    size = androidx.compose.ui.geometry.Size(bw, sliceH),
+                    alpha = a)
+            }
         }
 
         // ---- stars — shared seeded field; twinkle is a pure function of

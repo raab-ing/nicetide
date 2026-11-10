@@ -717,6 +717,27 @@ private fun FullMapDialog(
         }
     }
 
+    // quake-tile opens: fit the viewport to the week's epicenters (station
+    // included so home stays visible) — (centerLat, centerLon, zoom)
+    val quakeFit = remember(initialLayers, quakes) {
+        if (initialLayers == setOf("quake") && quakes.isNotEmpty()) {
+            val lats = quakes.map { it.lat } + lat
+            val lons = quakes.map { it.lon } + lon
+            val latSpan = ((lats.max() - lats.min()) * 1.3)
+                .coerceAtLeast(0.4)
+            val lonSpan = ((lons.max() - lons.min()) * 1.3)
+                .coerceAtLeast(0.4)
+            Triple((lats.min() + lats.max()) / 2,
+                (lons.min() + lons.max()) / 2,
+                when {
+                    maxOf(latSpan, lonSpan) > 8.0 -> 6
+                    maxOf(latSpan, lonSpan) > 4.0 -> 7
+                    maxOf(latSpan, lonSpan) > 2.0 -> 8
+                    else -> 9
+                })
+        } else null
+    }
+
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(
@@ -733,7 +754,9 @@ private fun FullMapDialog(
                 units = units, windUnit = windUnit, tempUnit = tempUnit,
                 distUnit = distUnit, pressureUnit = pressureUnit,
                 quakes = quakes, onQuakeTap = onQuakeTap,
-                focusLat = focusStorm?.lat, focusLon = focusStorm?.lon,
+                focusLat = quakeFit?.first ?: focusStorm?.lat,
+                focusLon = quakeFit?.second ?: focusStorm?.lon,
+                initialZoom = quakeFit?.third ?: 9,
                 focusStorm = focusStorm, stormTrack = stormTrack,
                 modifier = Modifier.fillMaxSize())
 
@@ -751,8 +774,11 @@ private fun FullMapDialog(
                 }
             }
 
-            // time transport — play/pause + seek across the forecast hours
-            if (hours.size > 1) {
+            // time transport — play/pause + seek across the forecast hours;
+            // hidden when every active layer is time-free (quakes are
+            // history, radar is the latest frame — nothing to scrub)
+            if (hours.size > 1 &&
+                layers.any { it != "quake" && it != "radar" }) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                     shape = RoundedCornerShape(16.dp), border = glassBorder(),
@@ -819,6 +845,34 @@ private fun FullMapDialog(
                     }
                 }
             }
+
+            // quake-only view: no transport — just the week's count and
+            // where the largest event hit, in a bottom glass pill
+            if ("quake" in layers &&
+                layers.all { it == "quake" || it == "radar" } &&
+                quakes.isNotEmpty()) {
+                val big = quakes.maxByOrNull { it.mag }!!
+                // dark pill — same recipe as the Live map marker labels;
+                // glassColor() washes out on light OSM tiles
+                Surface(
+                    color = Color(0xD9142038),
+                    shape = RoundedCornerShape(18.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp,
+                        Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                ) {
+                    Text(
+                        "${quakes.size} M4+ in the last 7 days · largest " +
+                            "M${"%.1f".format(big.mag)} — ${big.place}",
+                        maxLines = 2,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFF2F7FA),
+                        modifier = Modifier.padding(horizontal = 14.dp,
+                            vertical = 9.dp))
+                }
+            }
         }
     }
 }
@@ -855,6 +909,9 @@ private fun WeatherMap(
     focusLon: Double? = null,
     focusStorm: com.nicetide.tides.data.Storm? = null,
     stormTrack: List<com.nicetide.tides.data.Nhc.TrackPoint> = emptyList(),
+    /** opening zoom level — the quake fit-over passes a smaller level so
+     *  every recent epicenter lands inside the first frame */
+    initialZoom: Int = 9,
     /** extra buttons appended under the zoom column (transport toggle) */
     controlsExtra: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -867,7 +924,7 @@ private fun WeatherMap(
     val quakeHits = remember {
         mutableListOf<Triple<Float, Float, com.nicetide.tides.data.Quake>>() }
 
-    var zInt by remember { mutableIntStateOf(9) }
+    var zInt by remember(initialZoom) { mutableIntStateOf(initialZoom) }
     // center in fractional tile coords at the current zInt — persists across
     // zooms; the zoom handlers scale it by 2 when changing levels. A storm
     // focus recenters the map on the system, not the station.
