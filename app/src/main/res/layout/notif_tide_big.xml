@@ -2,6 +2,7 @@
 <!-- Expanded "tide tracking" card — the widget's chart rendered large,
      with the facts row the widget detail band carries. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/notif_card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"

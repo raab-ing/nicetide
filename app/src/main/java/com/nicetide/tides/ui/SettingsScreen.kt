@@ -56,13 +56,9 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenWidgets: (() -> Unit)? = null,
 ) {
-    // theme → matching widget palette; "system" has no fixed palette so
-    // picking it never prompts
-    val widgetThemeFor = mapOf(
-        "midnight" to "midnight", "abyss" to "midnight",
-        "arctic" to "daylight", "seaglass" to "seaglass",
-        "sunset" to "sunset", "pacific" to "pacific",
-        "aurora" to "aurora", "minimal" to "minimal")
+    // "system" has no fixed widget palette so picking it never prompts —
+    // concrete presets map through WidgetConfig.themeKeyFor, shared with
+    // the notification surfaces
     val themeCtx = androidx.compose.ui.platform.LocalContext.current
     val themeScope = androidx.compose.runtime.rememberCoroutineScope()
     var pendingWidgetTheme by remember {
@@ -93,7 +89,7 @@ fun SettingsScreen(
                     appearance = state.appearance,
                     onSelect = {
                         vm.setTheme(preset.id)
-                        if (widgetThemeFor.containsKey(preset.id))
+                        if (preset.id != "system")
                             pendingWidgetTheme = preset
                     },
                     modifier = Modifier.weight(1f),
@@ -282,7 +278,7 @@ fun SettingsScreen(
                 onSelect = vm::setMotion,
             )
             Text(
-                "Subtle keeps transitions but stills ambient motion; Off lands everything instantly.",
+                "Subtle keeps transitions but stills the living ocean scenes; Off lands everything instantly.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, top = 4.dp),
@@ -359,6 +355,10 @@ fun SettingsScreen(
         // ---- Alerts (existing machinery, restyled header) -------------------
         StudioHeader("Tide alerts")
         AlertControls(vm, state)
+
+        // ---- Sky events & rocket launches -----------------------------------
+        StudioHeader("Sky events & launches")
+        SkyLaunchAlertControls(vm, state)
 
         // shown only while Data Saver restricts this app's background data
         val context = androidx.compose.ui.platform.LocalContext.current
@@ -523,7 +523,7 @@ fun SettingsScreen(
                             KeyField(
                                 value = state.wuApiKey,
                                 onChange = vm::setWuApiKey,
-                                hint = "Leave blank to use the public web-app key",
+                                hint = "Blank uses the built-in key — or paste a free key from wunderground.com/member/api-keys",
                             )
                         }
 
@@ -579,6 +579,7 @@ fun SettingsScreen(
 
     // offer to paint every placed widget with the palette just picked —
     // "No" leaves each widget's own theme untouched
+    val dialogSystemDark = isSystemInDarkTheme()
     pendingWidgetTheme?.let { preset ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { pendingWidgetTheme = null },
@@ -588,7 +589,8 @@ fun SettingsScreen(
                     "Widgets keep their location, size, and other settings.") },
             confirmButton = {
                 TextButton(onClick = {
-                    val key = widgetThemeFor.getValue(preset.id)
+                    val key = com.nicetide.tides.widget.WidgetConfig
+                        .themeKeyFor(preset.id, dialogSystemDark)
                     pendingWidgetTheme = null
                     themeScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                         runCatching {
@@ -756,6 +758,49 @@ private fun AlertControls(vm: TideViewModel, state: TideViewModel.UiState) {
         "A live tide tracker — next event, live countdown, and the tide " +
         "curve — pinned on the lock screen and notification shade. " +
         "Android doesn't promote custom-drawn cards to Samsung's Now Bar.",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp),
+    )
+}
+
+/** Sky-event and launch reminders — independent of the tide-alert master
+ *  switch; each posts on the shared "sky_alerts" channel. */
+@Composable
+private fun SkyLaunchAlertControls(vm: TideViewModel, state: TideViewModel.UiState) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val permLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { /* if denied, the alert check no-ops quietly */ }
+
+    fun toggle(v: Boolean, set: (Boolean) -> Unit) {
+        set(v)
+        if (v && android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            permLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    SettingSub("Sky events") {
+        SegmentedSetting(
+            options = listOf("on" to "On", "off" to "Off"),
+            selected = if (state.skyEventAlertsEnabled) "on" else "off",
+            onSelect = { toggle(it == "on", vm::setSkyEventAlertsEnabled) },
+        )
+    }
+    SettingSub("Rocket launches") {
+        SegmentedSetting(
+            options = listOf("on" to "On", "off" to "Off"),
+            selected = if (state.launchAlertsEnabled) "on" else "off",
+            onSelect = { toggle(it == "on", vm::setLaunchAlertsEnabled) },
+        )
+    }
+    Text(
+        "Heads-ups for meteor showers, eclipses, named full moons, and " +
+        "upcoming launches at Vandenberg, Cape Canaveral, and Kennedy. " +
+        "Alerts are generated on-device — no account, no server.",
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp),

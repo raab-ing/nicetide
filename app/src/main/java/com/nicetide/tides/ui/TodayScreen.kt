@@ -1,5 +1,6 @@
 package com.nicetide.tides.ui
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,7 +55,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -338,6 +343,22 @@ fun TodayScreen(
             }
         }
 
+        // weather scene — rain/snow/clouds/sun over the water, drawn above
+        // the curve but under the glance overlay; no-ops without a report
+        // or when ambient motion isn't "full". The scene follows the
+        // browsed day: today anchors at the real time, other pages anchor
+        // at that day's mid-afternoon forecast.
+        val sceneAnchor = if (isToday) now else date.atTime(15, 0)
+            .atZone(offset).toInstant().toEpochMilli()
+        val sceneDaylight = androidx.compose.runtime.remember(
+            data.days, sceneAnchor, offset) {
+            com.nicetide.tides.data.daylightNow(data.days, sceneAnchor, offset) }
+        WeatherParticles(
+            scene = androidx.compose.runtime.remember(report, sceneAnchor) {
+                com.nicetide.tides.data.sceneWeather(report, sceneAnchor) },
+            daylight = sceneDaylight,
+            modifier = Modifier.fillMaxSize())
+
         // ---- glance line: sun + moon + range at a glance, Details expands ----
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .onSizeChanged { overlayH = it.height }) {
@@ -418,6 +439,12 @@ private fun DayPage(
             val height = TideMath.heightAt(data.allEvents, now)
             val next = TideMath.nextEvent(data.allEvents, now)
             val rising = TideMath.isRising(data.allEvents, now)
+            // flow state — slack near the extrema, else % of the
+            // half-cycle's peak rate; same math Tables' FlowCard shows
+            val flow = TideMath.flowAt(data.allEvents, now)
+            val flowPct = flow?.fraction?.let { (it * 100).roundToInt() }
+            val slack = flow != null && flow.fraction < 0.08
+            val dirRising = flow?.rising ?: rising
             // the instrument cluster — number, unit and direction read as
             // one baseline; the accent glyph carries the state, no badge
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -466,44 +493,152 @@ private fun DayPage(
                     modifier = Modifier.padding(start = 2.dp,
                         top = if (compact) 10.dp else 34.dp),
                 )
-                Icon(
-                    if (rising) Icons.Outlined.ArrowUpward
-                        else Icons.Outlined.ArrowDownward,
-                    contentDescription = if (rising) "Tide is rising"
-                        else "Tide is falling",
-                    tint = MaterialTheme.colorScheme.primary,
+                // direction glyph — morphs on rising↔falling and bobs at a
+                // rate ∝ the real flow fraction; ambient-gated like every
+                // other living layer (full motion + foregrounded only)
+                val glyphLive = ambientLoopsEnabled() && appForegrounded()
+                val glyphPhase by
+                    androidx.compose.animation.core.rememberInfiniteTransition(
+                        "dirGlyph").run {
+                    if (glyphLive)
+                        animateFloat(
+                            0f, 1f,
+                            androidx.compose.animation.core.infiniteRepeatable(
+                                androidx.compose.animation.core.tween(2400),
+                                androidx.compose.animation.core.RepeatMode.Restart),
+                            label = "p")
+                    else remember { mutableStateOf(-1f) }
+                }
+                val bobAmp = with(LocalDensity.current) {
+                    (((flow?.fraction ?: 0.4) * 3.0).toFloat()).dp.toPx() }
+                val dirOffsetSpec = motionSpec(
+                    androidx.compose.animation.core.tween<
+                        androidx.compose.ui.unit.IntOffset>(TideMotion.SNAPPY))
+                val dirFadeSpec = motionSpec(
+                    androidx.compose.animation.core.tween<Float>(TideMotion.SNAPPY))
+                androidx.compose.animation.AnimatedContent(
+                    targetState = dirRising,
+                    transitionSpec = {
+                        (androidx.compose.animation.slideInVertically(
+                            dirOffsetSpec) {
+                                if (targetState) it / 3 else -it / 3 } +
+                            androidx.compose.animation.fadeIn(dirFadeSpec))
+                            .togetherWith(
+                                androidx.compose.animation.slideOutVertically(
+                                    dirOffsetSpec) {
+                                        if (targetState) -it / 3 else it / 3 } +
+                                androidx.compose.animation.fadeOut(dirFadeSpec))
+                    },
+                    label = "dirGlyph",
                     modifier = Modifier.padding(start = 10.dp,
                         top = if (compact) 8.dp else 26.dp)
-                        .size(if (compact) 22.dp else 30.dp),
+                        .graphicsLayer {
+                            translationY = if (glyphPhase >= 0f)
+                                kotlin.math.sin(glyphPhase * 6.2831855f) *
+                                    bobAmp
+                            else 0f },
+                ) { dir ->
+                    Icon(
+                        if (dir) Icons.Outlined.ArrowUpward
+                            else Icons.Outlined.ArrowDownward,
+                        contentDescription = if (dir) "Tide is rising"
+                            else "Tide is falling",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(
+                            if (compact) 22.dp else 30.dp),
+                    )
+                }
+            }
+            // Two-tier status stack so the flow badge and the next-extremum
+            // countdown never wrap with a dangling em-dash:
+            //   Line 1: "Rising  ·  18% of peak" (or "Slack water")
+            //   Line 2: "High 15.52 ft at 1:53 pm  ·  in 18 min"
+            val stateStr = when {
+                slack -> "Slack water"
+                flow != null -> (if (dirRising) "Rising" else "Falling") +
+                    "  ·  ${flowPct ?: 0}% of peak"
+                else -> if (rising) "Rising" else "Falling"
+            }
+            Surface(
+                shape = RoundedCornerShape(TideRadius.Pill),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+            ) {
+                Text(
+                    stateStr,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
                 )
             }
-            // state + the mark it's headed for, one sentence:
-            // "Falling · Low 6.36 ft at 4:43 am — in 2 hr 13 min"
             next?.let {
                 val cdMin = TideMath.countdownTo(it, now) / 60_000
                 val cdStr = if (cdMin >= 60)
                     "${cdMin / 60} hr ${cdMin % 60} min" else "$cdMin min"
-                Text(
-                    (if (rising) "Rising" else "Falling") + "  ·  " +
-                        (if (it.type == TideType.HIGH) "High" else "Low") + " " +
-                        Format.heightWithUnit(it.heightMeters, units) + " at " +
-                        Format.time(it.epochMillis, offset, timeFormat)
-                            .lowercase(java.util.Locale.US) +
-                        "  —  in $cdStr",
-                    style = if (compact)
-                        MaterialTheme.typography.titleSmall.copy(
-                            fontFeatureSettings = "tnum")
-                    else MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 19.sp, lineHeight = 23.sp,
-                        fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
-                    // always centered on the page axis — without fillMaxWidth+
-                    // Center a long line fills the row and start-aligns against
-                    // the bezel while shorter siblings stay centered
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+                val cdKey = if (cdMin <= 0) "now" else "in $cdStr"
+                val haptics = LocalHapticFeedback.current
+                var lastNowEvent by remember {
+                    mutableStateOf<Long?>(null) }
+                androidx.compose.runtime.LaunchedEffect(cdKey) {
+                    if (cdKey == "now" && lastNowEvent != it.epochMillis) {
+                        lastNowEvent = it.epochMillis
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                }
+                val cdOffsetSpec = motionSpec(
+                    androidx.compose.animation.core.tween<
+                        androidx.compose.ui.unit.IntOffset>(TideMotion.SNAPPY))
+                val cdFadeSpec = motionSpec(
+                    androidx.compose.animation.core.tween<Float>(TideMotion.SNAPPY))
+                val eventPrefix = (if (it.type == TideType.HIGH) "High " else "Low ") +
+                    Format.heightWithUnit(it.heightMeters, units) +
+                    " at " +
+                    Format.time(it.epochMillis, offset, timeFormat)
+                        .lowercase(java.util.Locale.US) + "  ·  "
+                val lineStyle = if (compact)
+                    MaterialTheme.typography.titleSmall.copy(
+                        fontFeatureSettings = "tnum")
+                else MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 18.sp, lineHeight = 22.sp,
+                    fontFeatureSettings = "tnum")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) {
+                    Text(
+                        eventPrefix,
+                        style = lineStyle,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
+                        maxLines = 1,
+                    )
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = cdKey,
+                        transitionSpec = {
+                            (androidx.compose.animation.slideInVertically(
+                                cdOffsetSpec) { it / 4 } +
+                                androidx.compose.animation.fadeIn(cdFadeSpec))
+                                .togetherWith(
+                                    androidx.compose.animation.slideOutVertically(
+                                        cdOffsetSpec) { -it / 4 } +
+                                        androidx.compose.animation.fadeOut(cdFadeSpec))
+                        },
+                        label = "countdown",
+                    ) { key ->
+                        Text(
+                            key,
+                            style = lineStyle,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (key == "now")
+                                MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                            maxLines = 1,
+                        )
+                    }
+                }
                 // the turn after next — planning a launch window needs the
                 // swing, not just the nearest extremum. Quiet line, same
                 // truthful values the curve labels draw.
@@ -665,6 +800,7 @@ private fun DayPage(
                 nowMillis = now.takeIf { isToday },
                 interactive = true,
                 animateEntry = true,
+                showCreatures = true,
                 fillScale = chartFill,
                 labelDensity = chartLabels,
                 showMarkers = chartMarkers,
@@ -778,9 +914,11 @@ private fun DayPage(
         if (maxHeight < 470.dp && maxWidth > 560.dp) {
             Row(Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(0.44f),
+                Column(
+                    Modifier.weight(0.44f).padding(bottom = bottomReserve),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    hero(true, paneH, paneW * 0.44f)
+                    hero(true, (paneH - bottomReserve).coerceAtLeast(160.dp),
+                        paneW * 0.44f)
                 }
                 chart(Modifier.weight(0.56f).fillMaxHeight())
             }
@@ -920,79 +1058,53 @@ private fun GlanceRow(
         if (open) 180f else 0f,
         motionSpec(androidx.compose.animation.core.tween(TideMotion.SETTLE)),
         label = "detailsChevron")
-    Row(
-        Modifier
+    // one frosted capsule groups the glance facts — hairline dividers
+    // between cells, the details chevron riding inside the same pill
+    Surface(
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 6.dp),
+        shape = RoundedCornerShape(TideRadius.Pill),
+        color = glassColor(),
+        border = glassBorder(),
+    ) {
+    Row(
+        Modifier.padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.weight(1f)) {
-            // expanded details already own the celestial facts — fold the
-            // duplicated cells away (each keeps its row weight so the row's
-            // even spread survives) and let Range + the chevron carry it.
-            // When they're folded, balance the trailing chevron with an equal
-            // leading space so the lone Range cell lands on the page axis.
-            if (open) Spacer(Modifier.width(46.dp))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             if (day != null) {
-                val fold = Modifier.weight(1f)
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = !open, modifier = fold,
-                    enter = androidx.compose.animation.expandHorizontally(
-                        motionSpec(androidx.compose.animation.core.tween(
-                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
-                    exit = androidx.compose.animation.shrinkHorizontally(
-                        motionSpec(androidx.compose.animation.core.tween(
-                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
-                ) {
-                    Row {
-                    GlanceCell(
-                        glyph = { CelestialGlyph("sunrise", null, null, size = 28.dp) },
-                        value = day.sunrise?.let {
-                            Format.time(it, offset, timeFormat)
-                                .lowercase(java.util.Locale.US) } ?: "—",
-                        label = "Sunrise",
-                        onClick = onSolunar, destLabel = "Solunar")
-                    }
+                val divider = @Composable {
+                    androidx.compose.material3.VerticalDivider(
+                        Modifier.height(30.dp),
+                        color = MaterialTheme.colorScheme.onSurface
+                            .copy(alpha = 0.14f))
                 }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = !open, modifier = fold,
-                    enter = androidx.compose.animation.expandHorizontally(
-                        motionSpec(androidx.compose.animation.core.tween(
-                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
-                    exit = androidx.compose.animation.shrinkHorizontally(
-                        motionSpec(androidx.compose.animation.core.tween(
-                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
-                ) {
-                    Row {
-                    GlanceCell(
-                        glyph = { CelestialGlyph("sunset", null, null, size = 28.dp) },
-                        value = day.sunset?.let {
-                            Format.time(it, offset, timeFormat)
-                                .lowercase(java.util.Locale.US) } ?: "—",
-                        label = "Sunset",
-                        onClick = onSolunar, destLabel = "Solunar")
-                    }
-                }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = !open, modifier = fold,
-                    enter = androidx.compose.animation.expandHorizontally(
-                        motionSpec(androidx.compose.animation.core.tween(
-                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
-                    exit = androidx.compose.animation.shrinkHorizontally(
-                        motionSpec(androidx.compose.animation.core.tween(
-                            TideMotion.SETTLE, easing = TideMotion.EaseOut))),
-                ) {
-                    Row {
-                    GlanceCell(
-                        glyph = {
-                            CelestialGlyph("moon", day.moonPhase,
-                                day.moonIllumination, size = 28.dp) },
-                        value = day.moonIllumination?.let {
-                            "${(it * 100).roundToInt()}%" } ?: "—",
-                        label = day.moonPhase?.shortName ?: "Moon",
-                        onClick = onSolunar, destLabel = "Solunar")
-                    }
-                }
+                GlanceCell(
+                    glyph = { CelestialGlyph("sunrise", null, null, size = 28.dp) },
+                    value = day.sunrise?.let {
+                        Format.time(it, offset, timeFormat)
+                            .lowercase(java.util.Locale.US) } ?: "—",
+                    label = "Sunrise",
+                    onClick = onSolunar, destLabel = "Solunar")
+                divider()
+                GlanceCell(
+                    glyph = { CelestialGlyph("sunset", null, null, size = 28.dp) },
+                    value = day.sunset?.let {
+                        Format.time(it, offset, timeFormat)
+                            .lowercase(java.util.Locale.US) } ?: "—",
+                    label = "Sunset",
+                    onClick = onSolunar, destLabel = "Solunar")
+                divider()
+                GlanceCell(
+                    glyph = {
+                        CelestialGlyph("moon", day.moonPhase,
+                            day.moonIllumination, size = 28.dp) },
+                    value = day.moonIllumination?.let {
+                        "${(it * 100).roundToInt()}%" } ?: "—",
+                    label = day.moonPhase?.shortName ?: "Moon",
+                    onClick = onSolunar, destLabel = "Solunar")
+                if (range != null) divider()
             }
             range?.let {
                 GlanceCell(
@@ -1024,6 +1136,7 @@ private fun GlanceRow(
                 modifier = Modifier.size(30.dp).rotate(chevronAngle),
             )
         }
+    }
     }
 }
 
@@ -1124,8 +1237,8 @@ private fun CompactDayEvents(
     }
 }
 
-/** Expanded secondary data — celestial grid, moon line, extrema rows,
- *  and the day's weather summary when the source carried one. */
+/** Expanded secondary data — frosted glass drawer with moonrise/moonset,
+ *  lunar phase summary, and aligned tabular tide extrema rows. */
 @Composable
 private fun DayDetails(
     day: com.nicetide.tides.data.DayTides?,
@@ -1133,25 +1246,30 @@ private fun DayDetails(
     timeFormat: String,
     units: String,
 ) {
-    Column(Modifier.fillMaxWidth()
-        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
-        if (day != null) {
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth()) {
-                CelestialCell("sunrise", day.sunrise, offset, timeFormat,
-                    Modifier.weight(1f))
-                CelestialCell("sunset", day.sunset, offset, timeFormat,
-                    Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth()) {
+    if (day == null) return
+    val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 12.dp, bottom = 8.dp),
+        corner = 22.dp,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 CelestialCell("moonrise", day.moonrise, offset, timeFormat,
                     Modifier.weight(1f))
                 CelestialCell("moonset", day.moonset, offset, timeFormat,
                     Modifier.weight(1f))
             }
             day.moonPhase?.let { phase ->
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     listOfNotNull(
                         phase.name.lowercase(java.util.Locale.US).split('_')
@@ -1162,46 +1280,60 @@ private fun DayDetails(
                             "${(it * 100).roundToInt()}% illuminated" },
                         day.moonAgeDays?.let { "Day $it" },
                     ).joinToString("  ·  "),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
-            Spacer(Modifier.height(12.dp))
-            val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                for (e in day.events) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            if (e.type == TideType.HIGH) Icons.Outlined.ArrowUpward
-                            else Icons.Outlined.ArrowDownward,
-                            contentDescription = if (e.type == TideType.HIGH) "High" else "Low",
-                            tint = if (e.type == TideType.HIGH)
-                                MaterialTheme.colorScheme.primary else dim,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            Format.time(e.epochMillis, offset, timeFormat)
-                                .lowercase(java.util.Locale.US),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = 22.sp, lineHeight = 26.sp,
-                                fontFeatureSettings = "tnum"),
-                            modifier = Modifier.width(110.dp),
-                        )
-                        Spacer(Modifier.width(16.dp))
-                        Text(
-                            Format.heightWithUnit(e.heightMeters, units),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = 22.sp, lineHeight = 26.sp,
-                                fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                        )
+            if (day.events.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.HorizontalDivider(
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (e in day.events) {
+                        val isHigh = e.type == TideType.HIGH
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                if (isHigh) Icons.Outlined.ArrowUpward
+                                else Icons.Outlined.ArrowDownward,
+                                contentDescription = if (isHigh) "High" else "Low",
+                                tint = if (isHigh)
+                                    MaterialTheme.colorScheme.primary else dim,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (isHigh) "High" else "Low",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isHigh)
+                                    MaterialTheme.colorScheme.primary else dim,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.width(44.dp),
+                            )
+                            Text(
+                                Format.time(e.epochMillis, offset, timeFormat)
+                                    .lowercase(java.util.Locale.US),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                Format.heightWithUnit(e.heightMeters, units),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                            )
+                        }
                     }
                 }
             }
@@ -1209,7 +1341,7 @@ private fun DayDetails(
     }
 }
 
-/** Icon + time pair used in the celestial grid. */
+/** Icon + time pair used in the expanded celestial drawer. */
 @Composable
 private fun CelestialCell(
     kind: String,
@@ -1218,32 +1350,49 @@ private fun CelestialCell(
     timeFormat: String,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        // fixed crescent for rise/set cells — the real phase glyph vanishes
-        // at low illumination, which is most of a crescent moon
+    val label = when (kind) {
+        "sunrise" -> "Sunrise"
+        "sunset" -> "Sunset"
+        "moonrise" -> "Moonrise"
+        "moonset" -> "Moonset"
+        else -> ""
+    }
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
         CelestialGlyph(
             kind,
             if (kind.startsWith("moon")) com.nicetide.tides.data.MoonPhase.WANING_CRESCENT else null,
             if (kind.startsWith("moon")) 0.4 else null,
-            size = 36.dp,
+            size = 28.dp,
         )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            millis?.let {
-                Format.time(it, offset, timeFormat).lowercase(java.util.Locale.US)
-            } ?: "—",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontSize = 30.sp, lineHeight = 34.sp),
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-        )
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                millis?.let {
+                    Format.time(it, offset, timeFormat).lowercase(java.util.Locale.US)
+                } ?: "—",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+            )
+            if (label.isNotEmpty()) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                )
+            }
+        }
     }
 }
 
-/** The ocean's name — elegant display type over a meta line (region ·
- *  station-local time · freshness/source) and a live-conditions line.
- *  The title IS the location selector on this screen; the conditions
- *  line deep-links to the Weather tab. */
+/** Live conditions ribbon under the top header's LocationPill — shows
+ *  current sky, wind, air/sea temperature, and swell, deep-linking to the
+ *  Forecast tab on tap. */
 @Composable
 private fun OceanMasthead(
     placeName: String,
@@ -1257,203 +1406,59 @@ private fun OceanMasthead(
     tempUnit: String,
     onOpenLocations: (() -> Unit)?,
     onWeather: (() -> Unit)?,
-    /** short viewports (phone landscape): one-line title + conditions so the
-     *  ocean window keeps a usable share of the pane. */
     compact: Boolean = false,
 ) {
     val dim = MaterialTheme.colorScheme.onSurface
     val haptics = LocalHapticFeedback.current
-    val (nameSrc, nameScale) = rememberPressScale()
-    // meta — region · station-local time · freshness and source
-    val meta = listOfNotNull(
-        data.locationName.substringAfter(",", "").trim()
-            .takeIf { it.isNotEmpty() },
-        Format.time(now, offset, timeFormat)
-            .lowercase(java.util.Locale.US),
-        Format.provenance(data, stale, placeName).takeIf { it.isNotEmpty() },
-    ).joinToString("  ·  ")
     val period = remember(data, now) {
         data.weather.firstOrNull {
             it.startMillis + it.durationSeconds * 1000 > now }
     }
     val line = conditionsLine(period, units, data.airTempC,
         data.waterTempC, windUnit, tempUnit)
-    if (compact) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .graphicsLayer {
-                        scaleX = nameScale.value; scaleY = nameScale.value }
-                    .clip(RoundedCornerShape(10.dp))
-                    .let { m ->
-                        if (onOpenLocations != null)
-                            m.clickable(nameSrc,
-                                androidx.compose.foundation.LocalIndication.current,
-                                onClick = {
-                                    haptics.performHapticFeedback(
-                                        HapticFeedbackType.LongPress)
-                                    onOpenLocations()
-                                }) else m }
-                    .semantics {
-                        contentDescription = "$placeName — choose location" }
-                    .padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-            ) {
-                Text(
-                    placeName,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (onOpenLocations != null) Icon(
-                    Icons.Outlined.ExpandMore,
-                    contentDescription = null,
-                    tint = dim.copy(alpha = 0.4f),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            if (meta.isNotEmpty()) Text(
-                meta,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontFeatureSettings = "tnum"),
-                color = if (stale) Color(TideTokens.WARNING)
-                    else dim.copy(alpha = 0.55f),
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 8.dp),
-            )
-            if (line.isNotEmpty()) {
-                val (condSrc, condScale) = rememberPressScale()
-                Text(
-                    line,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontFeatureSettings = "tnum"),
-                    color = dim.copy(alpha = 0.8f),
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .graphicsLayer {
-                            scaleX = condScale.value; scaleY = condScale.value }
-                        .clip(RoundedCornerShape(8.dp))
-                        .let { m ->
-                            if (onWeather != null)
-                                m.clickable(condSrc,
-                                    androidx.compose.foundation.LocalIndication.current,
-                                    onClick = {
-                                        haptics.performHapticFeedback(
-                                            HapticFeedbackType.LongPress)
-                                        onWeather()
-                                    })
-                                    .semantics {
-                                        contentDescription = "Weather conditions —" +
-                                            " opens the weather page" }
-                            else m }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-        }
-        return
-    }
+    if (line.isEmpty()) return
+    val (condSrc, condScale) = rememberPressScale()
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        Text(
+            line,
+            style = (if (compact) MaterialTheme.typography.labelLarge
+                else MaterialTheme.typography.titleSmall).copy(
+                fontFeatureSettings = "tnum"),
+            color = dim.copy(alpha = 0.85f),
+            maxLines = if (compact) 1 else 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp)
                 .graphicsLayer {
-                    scaleX = nameScale.value; scaleY = nameScale.value }
-                .clip(RoundedCornerShape(10.dp))
+                    scaleX = condScale.value; scaleY = condScale.value }
+                .clip(RoundedCornerShape(8.dp))
                 .let { m ->
-                    if (onOpenLocations != null)
-                        m.clickable(nameSrc,
+                    if (onWeather != null)
+                        m.clickable(condSrc,
                             androidx.compose.foundation.LocalIndication.current,
                             onClick = {
                                 haptics.performHapticFeedback(
                                     HapticFeedbackType.LongPress)
-                                onOpenLocations()
-                            }) else m }
-                .semantics {
-                    contentDescription = "$placeName — choose location" }
-                .padding(start = 12.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
-        ) {
-            // the trailing ⌄ widens only the right side of this centered
-            // group — an equal leading space keeps the name on the axis
-            if (onOpenLocations != null) Spacer(Modifier.width(20.dp))
-            Text(
-                placeName,
-                style = MaterialTheme.typography.displaySmall.copy(
-                    letterSpacing = (-0.5).sp),
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (onOpenLocations != null) Icon(
-                Icons.Outlined.ExpandMore,
-                contentDescription = null,
-                tint = dim.copy(alpha = 0.4f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        // the widgets already tint stale provenance amber — the screen that
-        // matters most should not whisper "Offline" at plain-text alpha
-        if (meta.isNotEmpty()) Text(
-            meta,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontFeatureSettings = "tnum"),
-            color = if (stale) Color(TideTokens.WARNING)
-                else dim.copy(alpha = 0.55f),
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
+                                onWeather()
+                            })
+                            .semantics {
+                                contentDescription = "Weather conditions —" +
+                                    " opens the weather page" }
+                    else m }
+                .padding(horizontal = 10.dp, vertical = 2.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        // live conditions — summary · wind · air/sea · swell; tap → Weather
-        if (line.isNotEmpty()) {
-            val (condSrc, condScale) = rememberPressScale()
-            Text(
-                line,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontFeatureSettings = "tnum"),
-                color = dim.copy(alpha = 0.8f),
-                maxLines = 2,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 1.dp)
-                    .graphicsLayer {
-                        scaleX = condScale.value; scaleY = condScale.value }
-                    .clip(RoundedCornerShape(8.dp))
-                    .let { m ->
-                        if (onWeather != null)
-                            m.clickable(condSrc,
-                                androidx.compose.foundation.LocalIndication.current,
-                                onClick = {
-                                    haptics.performHapticFeedback(
-                                        HapticFeedbackType.LongPress)
-                                    onWeather()
-                                })
-                                .semantics {
-                                    contentDescription = "Weather conditions —" +
-                                        " opens the weather page" }
-                        else m }
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
     }
 }
 
 /** One honest sentence about the air over the water — "Clear · 9 mph NNW ·
  *  Air 81° · Sea 82° · Swell 2 ft · 9 s". Every segment is real provider
  *  data; missing values simply drop out. */
+@Composable
 private fun conditionsLine(
     p: com.nicetide.tides.data.WeatherPeriod?,
     units: String,
@@ -1461,32 +1466,44 @@ private fun conditionsLine(
     waterTempC: Double?,
     windUnit: String,
     tempUnit: String,
-): String {
-    if (p == null) return ""
+): AnnotatedString {
+    if (p == null) return AnnotatedString("")
+    val hero = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
+    val quiet = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
     val nbsp = ' '
     // NBSP inside each segment keeps "Swell 2 ft" (or the wind's speed +
     // compass pair) together when the line wraps under large font scales —
     // it grows a line instead of clipping a half-token at the edge
-    return buildList {
-        if (p.summary.isNotBlank()) add(weatherLabel(p.summary))
+    return buildAnnotatedString {
+        var first = true
+        fun seg(text: String, emphasis: Boolean = false) {
+            if (!first) append("  ·  ")
+            first = false
+            withStyle(SpanStyle(
+                fontWeight = if (emphasis) FontWeight.SemiBold
+                    else FontWeight.Normal,
+                color = if (emphasis) hero else quiet)) { append(text) }
+        }
+        if (p.summary.isNotBlank())
+            seg(weatherLabel(p.summary), emphasis = true)
         // wind reads "9 mph NNW" — letters name the from-direction,
         // matching the Forecast wind tile; a bare rotated arrow
         // was ambiguous (from? to? trend?)
         p.windSpeedKmh?.let { w ->
-            add(Format.windSpeed(w, units, windUnit) +
+            seg(Format.windSpeed(w, units, windUnit) +
                 (p.windAngleDeg?.let {
                     "$nbsp${Format.compass16(it)}" } ?: ""))
         }
         // NOAA observations — only present for US stations
-        airTempC?.let { add("Air$nbsp${Format.temp(it, units, tempUnit)}") }
-        waterTempC?.let { add("Sea$nbsp${Format.temp(it, units, tempUnit)}") }
+        airTempC?.let { seg("Air$nbsp${Format.temp(it, units, tempUnit)}") }
+        waterTempC?.let { seg("Sea$nbsp${Format.temp(it, units, tempUnit)}") }
         if ((p.swellHeightM ?: 0.0) > 0) {
             val h = if (units == "ft")
                 "${((p.swellHeightM ?: 0.0) * 3.28084).roundToInt()}${nbsp}ft"
             else "%.1f${nbsp}m".format(p.swellHeightM ?: 0.0)
             val per = if (p.swellPeriodS > 0)
                 "$nbsp·$nbsp${p.swellPeriodS.roundToInt()}$nbsp s" else ""
-            add("Swell$nbsp$h$per")
+            seg("Swell$nbsp$h$per")
         }
-    }.joinToString("  ·  ")
+    }
 }

@@ -448,6 +448,34 @@ class TideRepository private constructor(private val appContext: Context) {
         prefs.getString("alert_fired_$ruleId", null)
     fun markAlertFired(ruleId: String, key: String) =
         prefs.edit().putString("alert_fired_$ruleId", key).apply()
+    fun clearAlertFired(ruleId: String) =
+        prefs.edit().remove("alert_fired_$ruleId").apply()
+
+    /** Rule ids with a fired-but-unresolved alert — lets the alerter sweep
+     *  notifications for rules that were deleted or disabled since. */
+    fun firedRuleIds(): List<String> =
+        prefs.all.keys.filter { it.startsWith("alert_fired_") }
+            .map { it.removePrefix("alert_fired_") }
+
+    // ---------------- Sky & launch alerts ----------------
+
+    /** Meteor showers, eclipses, and named full moons. */
+    var skyEventAlertsEnabled: Boolean
+        get() = prefs.getBoolean("sky_event_alerts", false)
+        set(v) = prefs.edit().putBoolean("sky_event_alerts", v).apply()
+
+    /** Upcoming rocket launches at the US ranges. */
+    var launchAlertsEnabled: Boolean
+        get() = prefs.getBoolean("launch_alerts", false)
+        set(v) = prefs.edit().putBoolean("launch_alerts", v).apply()
+
+    /** Fired sky/launch alert dedupe records — "key|staleToken" entries so
+     *  the alerter can both suppress re-fires and retire stale cards. */
+    fun skyAlertFiredKeys(): Set<String> =
+        prefs.getStringSet("sky_alert_fired", null)?.toSet() ?: emptySet()
+
+    fun setSkyAlertFiredKeys(keys: Set<String>) =
+        prefs.edit().putStringSet("sky_alert_fired", HashSet(keys)).apply()
 
     // ---------------- Weather (Open-Meteo) ----------------
 
@@ -776,7 +804,8 @@ class TideRepository private constructor(private val appContext: Context) {
     suspend fun stationIndex(): List<NoaaCoOps.Station>? =
         withContext(Dispatchers.IO) { NoaaCoOps.stations(http, json, cacheDir) }
 
-    suspend fun getTides(slug: String? = null, forceRefresh: Boolean = false): TideData =
+    suspend fun getTides(slug: String? = null, forceRefresh: Boolean = false,
+        enrich: Boolean = true): TideData =
         withContext(Dispatchers.IO) {
             val loc = slug ?: selectedLocation.slug
             // memory cache first, then the disk cache — a restart within
@@ -792,21 +821,35 @@ class TideRepository private constructor(private val appContext: Context) {
             try {
                 // geocoded no-tide places skip the provider chain entirely —
                 // days carry synthesized sun/moon so astro screens still work
+                val t0 = android.os.SystemClock.elapsedRealtime()
                 var data = if (prefs.getBoolean("notides_$loc", false))
                     buildTideless(loc, mem) else fetchPrimary(loc, mem)
-                // advisories + obs enrichment only need the coords — run
-                // them concurrently instead of stacking their latencies
-                val advDeferred = async { fetchAdvisories(data) }
-                val obsDeferred = async { fetchTemps(data) }
-                val advisories = advDeferred.await()
-                val obs = obsDeferred.await()
-                if (advisories.isNotEmpty()) data = data.copy(advisories = advisories)
-                if (obs.waterTempC != null) data = data.copy(waterTempC = obs.waterTempC)
-                if (obs.airTempC != null) data = data.copy(airTempC = obs.airTempC)
-                if (obs.levelM != null) data = data.copy(
-                    observedLevelM = obs.levelM,
-                    observedAt = obs.levelAt,
-                    observedStation = obs.levelStation)
+                val tPrimary = android.os.SystemClock.elapsedRealtime()
+                if (enrich) {
+                    // advisories + obs enrichment only need the coords — run
+                    // them concurrently instead of stacking their latencies
+                    val advDeferred = async { fetchAdvisories(data) }
+                    val obsDeferred = async { fetchTemps(data) }
+                    val tEnrichStart = android.os.SystemClock.elapsedRealtime()
+                    val advisories = advDeferred.await()
+                    val tAdv = android.os.SystemClock.elapsedRealtime()
+                    val obs = obsDeferred.await()
+                    val tEnrich = android.os.SystemClock.elapsedRealtime()
+                    android.util.Log.i("TideRepo",
+                        "getTides[$loc] primary=${tPrimary - t0}ms " +
+                        "advisories=${tAdv - tEnrichStart}ms " +
+                        "temps=${tEnrich - tAdv}ms")
+                    if (advisories.isNotEmpty()) data = data.copy(advisories = advisories)
+                    if (obs.waterTempC != null) data = data.copy(waterTempC = obs.waterTempC)
+                    if (obs.airTempC != null) data = data.copy(airTempC = obs.airTempC)
+                    if (obs.levelM != null) data = data.copy(
+                        observedLevelM = obs.levelM,
+                        observedAt = obs.levelAt,
+                        observedStation = obs.levelStation)
+                } else {
+                    android.util.Log.i("TideRepo",
+                        "getTides[$loc] primary=${tPrimary - t0}ms (enrich deferred)")
+                }
                 // scrape pages may lack fields the model has ("n/a" swell,
                 // or a transiently-failed atmosphere block that fabricated
                 // wind) — backfill gaps from the report (cached, usually
@@ -821,9 +864,12 @@ class TideRepository private constructor(private val appContext: Context) {
                     val gaps = data.weather.any {
                         it.swellHeightM == null || it.windSpeedKmh == null }
                     if (short || gaps) {
+                        val w0 = android.os.SystemClock.elapsedRealtime()
                         val rep = runCatching {
                             getWeatherReport(data.latitude!!, data.longitude!!)
                         }.getOrNull()
+                        android.util.Log.i("TideRepo",
+                            "weather backfill=${android.os.SystemClock.elapsedRealtime() - w0}ms")
                         if (rep != null) {
                             val filled = fillWeather(data.weather, rep)
                             val last = filled.maxOfOrNull { it.startMillis }
@@ -863,6 +909,41 @@ class TideRepository private constructor(private val appContext: Context) {
                 val estimated = base?.let { synthesizeFallback(it) }
                 estimated ?: base ?: failoverCache(loc) ?: throw e
             }
+        }
+
+    /**
+     * Post-paint enrichment for the interactive refresh path: advisories +
+     * observed temps/level merge into [d] off the critical path, then the
+     * memory and disk caches are updated so widgets and the next launch see
+     * the enriched record. Callers paint [d] first and swap in the result —
+     * a slow gauge/alert feed can no longer hold the tide chart hostage.
+     */
+    suspend fun enrichTides(d: TideData): TideData =
+        withContext(Dispatchers.IO) {
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            val advDeferred = async { fetchAdvisories(d) }
+            val obsDeferred = async { fetchTemps(d) }
+            val advisories = advDeferred.await()
+            val obs = obsDeferred.await()
+            var data = d
+            if (advisories.isNotEmpty()) data = data.copy(advisories = advisories)
+            if (obs.waterTempC != null) data = data.copy(waterTempC = obs.waterTempC)
+            if (obs.airTempC != null) data = data.copy(airTempC = obs.airTempC)
+            if (obs.levelM != null) data = data.copy(
+                observedLevelM = obs.levelM,
+                observedAt = obs.levelAt,
+                observedStation = obs.levelStation)
+            android.util.Log.i("TideRepo",
+                "enrichTides[${d.locationSlug}] took " +
+                "${android.os.SystemClock.elapsedRealtime() - t0}ms")
+            if (data != d) {
+                if (cached?.locationSlug == data.locationSlug) cached = data
+                runCatching {
+                    cacheFile(data.locationSlug).writeText(
+                        json.encodeToString(TideData.serializer(), data))
+                }
+            }
+            data
         }
 
     /**
@@ -963,6 +1044,7 @@ class TideRepository private constructor(private val appContext: Context) {
         }
         var firstErr: Exception? = null
         for (src in order) {
+            val s0 = android.os.SystemClock.elapsedRealtime()
             val d = try {
                 when (src) {
                     "forecast" -> fetchTideForecast(loc)
@@ -977,7 +1059,14 @@ class TideRepository private constructor(private val appContext: Context) {
                 if (firstErr == null) firstErr = e
                 null
             }
-            if (d != null) return d
+            val dt = android.os.SystemClock.elapsedRealtime() - s0
+            if (d != null) {
+                android.util.Log.i("TideRepo",
+                    "tide source '$src' OK in ${dt}ms")
+                return d
+            }
+            android.util.Log.i("TideRepo",
+                "tide source '$src' gave up after ${dt}ms")
         }
         throw firstErr ?: TideParseException(
             "no tide source could serve $loc")
@@ -1164,22 +1253,9 @@ class TideRepository private constructor(private val appContext: Context) {
             val lon = data.longitude
 
             fun fromEvents(events: List<TideEvent>, zone: java.time.ZoneId,
-                           source: String): YearSeries {
-                val byDay = events.groupBy {
-                    java.time.Instant.ofEpochMilli(it.epochMillis)
-                        .atZone(zone).toLocalDate()
-                }
-                val days = (0 until 365).map { i ->
-                    val d = today.plusDays(i.toLong())
-                    val evs = byDay[d]
-                    if (evs != null && evs.isNotEmpty()) {
-                        YearDay(d.toString(),
-                            evs.minOf { it.heightMeters },
-                            evs.maxOf { it.heightMeters }, real = true)
-                    } else YearDay(d.toString(), 0.0, 0.0, real = true)
-                }
-                return YearSeries(days, source, estimated = false)
-            }
+                           source: String): YearSeries =
+                YearSeries(eventsToYearDays(events, zone, today), source,
+                    estimated = false)
 
             var series: YearSeries? = null
             if (lat != null && lon != null) {
@@ -1911,5 +1987,45 @@ class TideRepository private constructor(private val appContext: Context) {
             if (!resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code} for $url")
             return resp.body?.string() ?: throw java.io.IOException("empty body for $url")
         }
+    }
+}
+
+/**
+ * Daily low→high envelopes from a flat event list for the Year chart.
+ * Each date's range covers the *curve*, not just the events stamped
+ * inside it: the tide keeps moving between a day's last extremum and
+ * midnight, so the interpolated boundary heights fold into the range.
+ * Without that, a cycle ending just past 00:00 leaves the day looking
+ * like a compressed stub next to its neighbours.
+ */
+internal fun eventsToYearDays(
+    events: List<TideEvent>,
+    zone: java.time.ZoneId,
+    today: java.time.LocalDate,
+): List<YearDay> {
+    val sampler = TideMath.sampler(events)
+    val byDay = events.groupBy {
+        java.time.Instant.ofEpochMilli(it.epochMillis).atZone(zone).toLocalDate()
+    }
+    return (0 until 365).map { i ->
+        val d = today.plusDays(i.toLong())
+        val evs = byDay[d].orEmpty()
+        var lo = evs.minOfOrNull { it.heightMeters } ?: Double.MAX_VALUE
+        var hi = evs.maxOfOrNull { it.heightMeters } ?: -Double.MAX_VALUE
+        // boundary samples — queried in order so the sampler's cursor
+        // stays hot across the whole year
+        for (t in listOf(
+            d.atStartOfDay(zone).toInstant().toEpochMilli(),
+            d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+        )) {
+            sampler.at(t)?.let { h ->
+                if (h < lo) lo = h
+                if (h > hi) hi = h
+            }
+        }
+        YearDay(d.toString(),
+            if (lo == Double.MAX_VALUE) 0.0 else lo,
+            if (hi == -Double.MAX_VALUE) 0.0 else hi,
+            real = true)
     }
 }

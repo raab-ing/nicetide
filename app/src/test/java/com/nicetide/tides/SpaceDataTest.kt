@@ -16,7 +16,8 @@ class SpaceDataTest {
     @Test
     fun parsesLaunchResults() {
         val body = """{"results":[{
-            "id":"abc","name":"Falcon 9 Block 5 | Starlink 15-15",
+            "id":"abc","slug":"falcon-9-block-5-starlink-15-15",
+            "name":"Falcon 9 Block 5 | Starlink 15-15",
             "net":"2026-10-20T22:14:00Z",
             "net_precision":{"abbrev":"MIN"},
             "status":{"abbrev":"Go"},
@@ -34,6 +35,30 @@ class SpaceDataTest {
         assertEquals("Go", l.statusAbbrev)
         assertTrue(l.isGo)
         assertTrue(l.netMillis > 0)
+        // the LL2 slug keys the Space Launch Now event page
+        assertEquals("falcon-9-block-5-starlink-15-15", l.slug)
+        assertEquals(
+            "https://spacelaunchnow.me/launch/falcon-9-block-5-starlink-15-15/",
+            l.pageUrl)
+    }
+
+    @Test
+    fun launchUrlFallsBackToProviderPage() {
+        // cached payloads predating the slug field still get a link —
+        // the provider's own launch manifest
+        fun launchFor(provider: String) = LaunchLibrary.parse(
+            """{"results":[{"id":"x","name":"R | M",
+                "net":"2027-01-01T00:00:00Z","status":{"abbrev":"Go"},
+                "pad":{"name":"P","location":{"id":12,"name":"Cape"}},
+                "launch_service_provider":{"name":"$provider"}}]}""",
+            json)[0]
+        assertEquals("https://www.spacex.com/launches",
+            launchFor("SpaceX").pageUrl)
+        assertEquals("https://www.ulalaunch.com/",
+            launchFor("United Launch Alliance").pageUrl)
+        assertEquals("https://www.spaceforce.mil/",
+            launchFor("United States Space Force").pageUrl)
+        assertNull(launchFor("Mystery Aerospace").pageUrl)
     }
 
     @Test

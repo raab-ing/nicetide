@@ -499,13 +499,20 @@ private fun DayCard(
 
             // celestial row — rise/set for sun and moon
             Row(
-                Modifier.fillMaxWidth().padding(top = 4.dp),
+                Modifier.fillMaxWidth().padding(top = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 CelestialTime("sunrise", day.sunrise, offset, timeFormat)
                 CelestialTime("sunset", day.sunset, offset, timeFormat)
                 CelestialTime("moonrise", day.moonrise, offset, timeFormat)
                 CelestialTime("moonset", day.moonset, offset, timeFormat)
+            }
+
+            if (day.events.isNotEmpty()) {
+                androidx.compose.material3.HorizontalDivider(
+                    Modifier.padding(top = 8.dp),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f),
+                )
             }
 
             // extrema chips

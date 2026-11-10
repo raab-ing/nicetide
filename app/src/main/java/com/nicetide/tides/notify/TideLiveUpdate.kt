@@ -18,7 +18,6 @@ import com.nicetide.tides.data.TideType
 import com.nicetide.tides.ui.Format
 import com.nicetide.tides.ui.MainActivity
 import com.nicetide.tides.widget.TideChartBitmap
-import com.nicetide.tides.widget.WidgetConfig
 import java.time.LocalDate
 
 /**
@@ -36,6 +35,18 @@ object TideLiveUpdate {
     private const val CHANNEL_ID = "tide_live"
     private const val NOTIF_ID = 1101
     private const val EXTRA_REQUEST_PROMOTED = "android.requestPromotedOngoing"
+
+    /** Card background per widget theme — "ocean" keeps the original
+     *  drawable, and unknown keys fall back to it too. */
+    private val CARD_BG = mapOf(
+        "midnight" to R.drawable.notif_tide_bg_midnight,
+        "daylight" to R.drawable.notif_tide_bg_daylight,
+        "seaglass" to R.drawable.notif_tide_bg_seaglass,
+        "sunset" to R.drawable.notif_tide_bg_sunset,
+        "pacific" to R.drawable.notif_tide_bg_pacific,
+        "aurora" to R.drawable.notif_tide_bg_aurora,
+        "minimal" to R.drawable.notif_tide_bg_minimal,
+    )
 
     fun ensureChannel(context: Context) {
         val mgr = context.getSystemService(NotificationManager::class.java)
@@ -110,8 +121,11 @@ object TideLiveUpdate {
         // The card IS a tide chart — the same canvas renderer the widget
         // uses — because a flat progress line can't read as a wave. The
         // collapsed view draws the clean curve only; the expanded view
-        // adds extrema/day labels like the widget's chart.
-        val cfg = WidgetConfig(theme = "ocean")
+        // adds extrema/day labels like the widget's chart. The card
+        // mirrors the app theme — the same widget palette "Match widgets"
+        // applies — instead of the old fixed ocean look.
+        val cfg = NotifTheme.widgetConfig(context)
+        val cardBg = CARD_BG[cfg.theme] ?: R.drawable.notif_tide_bg
         val collapsed = RemoteViews(context.packageName, R.layout.notif_tide)
         val expanded = RemoteViews(context.packageName, R.layout.notif_tide_big)
         val station = data.locationName.substringBefore(",")
@@ -119,7 +133,17 @@ object TideLiveUpdate {
         // Chronometer bases run on elapsedRealtime — convert the wall-clock
         // extremum so the countdown ticks between worker reposts
         val chronoBase = SystemClock.elapsedRealtime() + (next.epochMillis - now)
+        // three text levels derived from the theme's text color — full
+        // strength for the station/facts, dimmed for secondary readouts —
+        // so light themes get dark text and dark themes keep light text
+        val textArgb = cfg.resolvedText.toInt()
+        fun textShade(alpha: Int) =
+            (textArgb and 0x00FFFFFF) or (alpha shl 24)
         for (v in listOf(collapsed, expanded)) {
+            v.setInt(R.id.notif_card, "setBackgroundResource", cardBg)
+            v.setTextColor(R.id.notif_title, textArgb)
+            v.setTextColor(R.id.notif_next, textShade(0xB3))
+            v.setTextColor(R.id.notif_chrono, textShade(0x8C))
             v.setTextViewText(R.id.notif_title, station)
             v.setTextViewText(R.id.notif_next, nextStr)
             v.setChronometer(R.id.notif_chrono, chronoBase, null, true)
@@ -143,6 +167,8 @@ object TideLiveUpdate {
             widthPx = 920, heightPx = 280,
             units = repo.units, timeFormat = tf, offset = offset,
             config = cfg, dateFormat = repo.dateFormat))
+        expanded.setTextColor(R.id.notif_facts, textArgb)
+        expanded.setTextColor(R.id.notif_sun, textShade(0x8C))
         expanded.setTextViewText(R.id.notif_facts, buildString {
             height?.let {
                 append(Format.heightWithUnit(it, repo.units))
@@ -154,6 +180,7 @@ object TideLiveUpdate {
 
         val b = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setColor(cfg.resolvedGraph.toInt())
             .setContentTitle(title)
             .setContentText(text)
             .setShortCriticalText("$nextKind $nextTime")

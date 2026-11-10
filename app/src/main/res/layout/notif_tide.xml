@@ -5,6 +5,7 @@
      the budget below (~63dp) must not be exceeded or the wave's troughs
      clip off the bottom edge. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/notif_card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"

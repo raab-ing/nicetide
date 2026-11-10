@@ -1155,15 +1155,29 @@ private fun WeatherMap(
                                         to aqiTint(g.usAqi))
                                 }
                             }
-                            val aboveTop = gy - with(density) { 18.dp.toPx() } -
+                            val windR = with(density) { 16.dp.toPx() }
+                            val windBelowY = gy + windR + with(density) { 12.dp.toPx() }
+                            val hasWindSpeed = "wind" in layers &&
+                                g.windDirDeg != null && g.windKmh != null
+                            val windFlippedAbove = hasWindSpeed && windBelowY > h - 2f
+                            // stacked value labels — above the point (and above a
+                            // flipped wind-speed numeral near the bottom edge)
+                            // unless the top line would clip the card edge, in
+                            // which case they stack below the below-arrow wind
+                            // numeral so numbers never overprint
+                            val baseAboveOffset = with(density) { 22.dp.toPx() } +
+                                (if (windFlippedAbove) stepPx else 0f)
+                            val baseBelowOffset = with(density) { 26.dp.toPx() } +
+                                (if (hasWindSpeed && !windFlippedAbove) stepPx else 0f)
+                            val aboveTop = gy - baseAboveOffset -
                                 (labels.size - 1) * stepPx
                             val ascending = aboveTop - stepPx >= 4f
                             labels.forEachIndexed { i, (text, color) ->
                                 arrowPaint.color = color.toArgb()
                                 drawContext.canvas.nativeCanvas.drawText(text, gx,
-                                    if (ascending) gy - with(density) { 18.dp.toPx() } -
+                                    if (ascending) gy - baseAboveOffset -
                                         i * stepPx
-                                    else gy + with(density) { 26.dp.toPx() } +
+                                    else gy + baseBelowOffset +
                                         i * stepPx,
                                     arrowPaint)
                             }
@@ -1691,16 +1705,23 @@ private fun DailyOutlook(
     days: List<com.nicetide.tides.data.DailyWeather>,
     units: String, windUnit: String, tempUnit: String, dateFormat: String,
 ) {
+    val shown = days.take(7)
+    val weekLo = shown.mapNotNull { it.loC }.minOrNull()
+    val weekHi = shown.mapNotNull { it.hiC }.maxOrNull()
+    val weekSpan = if (weekLo != null && weekHi != null)
+        (weekHi - weekLo).coerceAtLeast(1.0) else null
+    val barTrack = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val barFill = MaterialTheme.colorScheme.primary
     GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text("NEXT DAYS",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                 modifier = Modifier.padding(bottom = 6.dp))
-            days.take(7).forEachIndexed { i, d ->
+            shown.forEachIndexed { i, d ->
                 val date = runCatching { LocalDate.parse(d.date) }
                     .getOrNull() ?: return@forEachIndexed
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         when (i) {
@@ -1711,40 +1732,85 @@ private fun DailyOutlook(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (i == 0) FontWeight.SemiBold
                             else FontWeight.Normal,
-                        modifier = Modifier.width(104.dp))
+                        modifier = Modifier.width(96.dp))
+                    d.precipProbPct?.takeIf { it >= 15 }?.let { pp ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.width(46.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.WaterDrop,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                modifier = Modifier.size(11.dp),
+                            )
+                            Spacer(Modifier.width(2.dp))
+                            Text("$pp%",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                                    .copy(alpha = 0.9f))
+                        }
+                    } ?: Spacer(Modifier.width(46.dp))
                     Text(
-                        listOfNotNull(
-                            d.loC?.let { Format.temp(it, units, tempUnit) },
-                            d.hiC?.let { Format.temp(it, units, tempUnit) },
-                        ).joinToString(" / "),
+                        d.loC?.let { Format.temp(it, units, tempUnit) } ?: "—",
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontFeatureSettings = "tnum"),
-                        modifier = Modifier.width(76.dp))
-                    d.precipProbPct?.takeIf { it >= 15 }?.let { pp ->
-                        Text("$pp%",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.primary
-                                .copy(alpha = 0.85f),
-                            modifier = Modifier.width(46.dp))
-                    } ?: Spacer(Modifier.width(46.dp))
-                    Spacer(Modifier.weight(1f))
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                        modifier = Modifier.width(34.dp),
+                    )
+                    if (weekSpan != null && weekLo != null && d.loC != null && d.hiC != null) {
+                        val f0 = ((d.loC - weekLo) / weekSpan).toFloat().coerceIn(0f, 1f)
+                        val f1 = ((d.hiC - weekLo) / weekSpan).toFloat().coerceIn(0f, 1f)
+                        Canvas(
+                            Modifier
+                                .weight(1f)
+                                .padding(horizontal = 6.dp)
+                                .height(5.dp),
+                        ) {
+                            val r = androidx.compose.ui.geometry.CornerRadius(
+                                size.height / 2f, size.height / 2f)
+                            drawRoundRect(barTrack, cornerRadius = r)
+                            val startX = f0 * size.width
+                            val barW = ((f1 - f0) * size.width).coerceAtLeast(size.height)
+                            drawRoundRect(
+                                barFill,
+                                topLeft = Offset(startX.coerceAtMost(size.width - barW), 0f),
+                                size = androidx.compose.ui.geometry.Size(barW, size.height),
+                                cornerRadius = r,
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    Text(
+                        d.hiC?.let { Format.temp(it, units, tempUnit) } ?: "—",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.width(36.dp),
+                    )
                     d.windMaxKmh?.let { w ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.End,
+                            modifier = Modifier.width(66.dp),
+                        ) {
                             Icon(Icons.Outlined.North, contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurface
                                     .copy(alpha = 0.4f),
                                 modifier = Modifier.size(12.dp))
                             Spacer(Modifier.width(3.dp))
                             Text(speedLabel(w, units, windUnit),
-                                style = MaterialTheme.typography.bodyMedium.copy(
+                                style = MaterialTheme.typography.labelLarge.copy(
                                     fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurface
                                     .copy(alpha = 0.65f))
                         }
                     }
                 }
-                if (i < days.size - 1 && i < 6) HorizontalDivider(
+                if (i < shown.size - 1) HorizontalDivider(
                     color = MaterialTheme.colorScheme.onSurface
                         .copy(alpha = 0.07f))
             }
