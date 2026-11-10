@@ -169,7 +169,9 @@ fun TideChart(
     extremumPaint.color = extremumArgb
     accentPaint.color = accentArgb
 
-    var visibleMillis by remember { mutableLongStateOf(48L * 3600_000) }
+    // ~40h shows two clean day columns — 48h spilled a sliver of a third
+    // day at both edges, which read as "two and a half days"
+    var visibleMillis by remember { mutableLongStateOf(40L * 3600_000) }
     var windowStart by remember { mutableLongStateOf(0L) }
     var cursorMillis by remember { mutableStateOf<Long?>(null) }
     var cursorEvent by remember { mutableStateOf<TideEvent?>(null) }
