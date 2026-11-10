@@ -513,8 +513,10 @@ private fun DayPage(
                             label = "p")
                     else remember { mutableStateOf(-1f) }
                 }
+                // bigger hero glyph — the amplitude scales with it so the
+                // bob still reads at the new size
                 val bobAmp = with(LocalDensity.current) {
-                    (((flow?.fraction ?: 0.4) * 3.0).toFloat()).dp.toPx() }
+                    (((flow?.fraction ?: 0.4) * 5.0).toFloat()).dp.toPx() }
                 val dirOffsetSpec = motionSpec(
                     androidx.compose.animation.core.tween<
                         androidx.compose.ui.unit.IntOffset>(TideMotion.SNAPPY))
@@ -534,8 +536,7 @@ private fun DayPage(
                                 androidx.compose.animation.fadeOut(dirFadeSpec))
                     },
                     label = "dirGlyph",
-                    modifier = Modifier.padding(start = 10.dp,
-                        top = if (compact) 8.dp else 26.dp)
+                    modifier = Modifier.padding(start = 10.dp)
                         .graphicsLayer {
                             translationY = if (glyphPhase >= 0f)
                                 kotlin.math.sin(glyphPhase * 6.2831855f) *
@@ -549,7 +550,7 @@ private fun DayPage(
                             else "Tide is falling",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(
-                            if (compact) 22.dp else 30.dp),
+                            if (compact) 55.dp else 75.dp),
                     )
                 }
             }
