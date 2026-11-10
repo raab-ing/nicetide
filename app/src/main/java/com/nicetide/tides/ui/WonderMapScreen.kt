@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -28,8 +29,10 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Air
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Landslide
 import androidx.compose.material.icons.outlined.North
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Icon
@@ -67,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -117,6 +121,15 @@ fun WonderMapScreen(
     loadDailyRange: suspend (String, String, String) ->
         List<Wunderground.PwsDay> = { _, _, _ -> emptyList() },
     tileLoader: suspend (String, String) -> ImageBitmap?,
+    /** Open-Meteo conditions — the strip only reads AQI/PM2.5 (the repo
+     *  caches the report Forecast already fetched, so this is cheap) */
+    loadWeather: suspend (Double, Double) ->
+        com.nicetide.tides.data.WeatherReport? = { _, _ -> null },
+    loadRadarPath: suspend () -> Pair<String, String>? = { null },
+    /** USGS last-7-days feed — recent quakes belong here, not on a
+     *  forecast tab: they're events, not predictions */
+    loadQuakes: suspend (Double, Double) ->
+        List<com.nicetide.tides.data.Quake> = { _, _ -> emptyList() },
 ) {
     val lat = data.latitude
     val lon = data.longitude
@@ -130,6 +143,19 @@ fun WonderMapScreen(
     val stations by produceState<List<Wunderground.PwsStation>?>(null, lat, lon) {
         value = loadStations(lat, lon)
     }
+    // live-observation strip data — repo-cached report for AQI, USGS for
+    // the week's quakes
+    val report by produceState<com.nicetide.tides.data.WeatherReport?>(
+        null, lat, lon) {
+        value = loadWeather(lat, lon)
+    }
+    val quakes by produceState<List<com.nicetide.tides.data.Quake>>(
+        emptyList(), lat, lon) {
+        value = loadQuakes(lat, lon)
+    }
+    var quakeMap by remember { mutableStateOf(false) }
+    var quakeDetail by remember {
+        mutableStateOf<com.nicetide.tides.data.Quake?>(null) }
     val obsMap = remember { mutableStateMapOf<String, Wunderground.PwsObs>() }
     // arrival clock per station so fresh markers fade in instead of popping
     val obsArrived = remember { mutableStateMapOf<String, Long>() }
@@ -365,6 +391,89 @@ fun WonderMapScreen(
                 for ((id, lbl) in listOf("temp" to "Temp", "wind" to "Wind",
                     "gust" to "Gusts", "humidity" to "Humidity")) {
                     LayerChip(lbl, metric == id) { onMetric(id) }
+                }
+            }
+        }
+
+        // live observations — things you can only measure, never forecast:
+        // air quality right now and the week's earthquakes. The quake cell
+        // deep-links to the epicenter map + USGS detail sheet
+        val aqiNow = report?.usAqi
+        val quakeNow = quakes.firstOrNull()
+        if (aqiNow != null || quakes.isNotEmpty()) {
+            Surface(
+                color = glassColor(),
+                shape = RoundedCornerShape(TideRadius.Pill),
+                border = glassBorder(),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            ) {
+                Row(Modifier.fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (aqiNow != null) {
+                        Row(Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Air, null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    "${aqiNow.roundToInt()} · " +
+                                        aqiBand(aqiNow),
+                                    style = MaterialTheme.typography
+                                        .labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurface)
+                                Text(
+                                    listOfNotNull("Air quality",
+                                        report?.pm25UgM3?.let {
+                                            "PM2.5 ${it.roundToInt()} µg/m³"
+                                        }).joinToString(" · "),
+                                    style = MaterialTheme.typography
+                                        .labelSmall,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurface.copy(alpha = 0.6f))
+                            }
+                        }
+                    }
+                    if (quakes.isNotEmpty() && quakeNow != null) {
+                        val h = (System.currentTimeMillis() -
+                            quakeNow.timeMillis) / 3_600_000L
+                        Row(
+                            Modifier.weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { quakeMap = true },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Landslide, null,
+                                tint = Color(0xFFF0734F),
+                                modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    "M%.1f · %s".format(quakeNow.mag,
+                                        when {
+                                            h < 1 -> "<1h ago"
+                                            h < 48 -> "${h}h ago"
+                                            else -> "${h / 24}d ago"
+                                        }),
+                                    style = MaterialTheme.typography
+                                        .labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurface)
+                                Text(
+                                    quakeNow.place,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography
+                                        .labelSmall,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurface.copy(alpha = 0.6f))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -640,6 +749,32 @@ fun WonderMapScreen(
                 )
             }
         }
+    }
+
+    // quake epicenter map — fits the week's events; marker taps open the
+    // USGS detail sheet below
+    if (quakeMap && quakes.isNotEmpty()) {
+        FullMapDialog(
+            lat = lat, lon = lon,
+            report = report, tileLoader = tileLoader,
+            loadRadarPath = loadRadarPath,
+            initialLayers = setOf("quake"),
+            units = units, windUnit = windUnit, tempUnit = tempUnit,
+            distUnit = distUnit, pressureUnit = pressureUnit,
+            timeFormat = timeFormat, offset = offset,
+            quakes = quakes,
+            onQuakeTap = { quakeDetail = it },
+            onClose = { quakeMap = false },
+        )
+    }
+    quakeDetail?.let { q ->
+        QuakeSheet(q,
+            com.nicetide.tides.data.WeatherAlerts.earthKm(
+                lat, lon, q.lat, q.lon),
+            units, distUnit, offset, timeFormat,
+            others = quakes.filter { it.timeMillis != q.timeMillis },
+            onSelectOther = { quakeDetail = it })
+            { quakeDetail = null }
     }
 }
 

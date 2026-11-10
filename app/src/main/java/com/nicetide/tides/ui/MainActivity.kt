@@ -654,7 +654,6 @@ fun NiceTideApp(
                                     loadWeather = vm::loadWeather,
                                     tileLoader = vm::loadTile,
                                     loadRadarPath = vm::loadRadarPath,
-                                    loadQuakes = vm::loadQuakes,
                                     loadStorms = vm::loadStorms,
                                     loadStormTrack = vm::loadStormTrack,
                                     dateFormat = state.dateFormat)
@@ -677,7 +676,10 @@ fun NiceTideApp(
                                     loadHistory = vm::loadPwsHistory,
                                     loadDayHistory = vm::loadPwsDay,
                                     loadDailyRange = vm::loadPwsDailyRange,
-                                    tileLoader = vm::loadTile)
+                                    tileLoader = vm::loadTile,
+                                    loadWeather = vm::loadWeather,
+                                    loadRadarPath = vm::loadRadarPath,
+                                    loadQuakes = vm::loadQuakes)
                             }
                         }
                         composable("tables") {

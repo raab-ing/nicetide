@@ -166,7 +166,7 @@ private val MAP_LAYERS = listOf(
     "temp" to "Air temp", "sea" to "Sea temp", "cloud" to "Cloud",
     "uv" to "UV index", "aqi" to "Air quality", "feels" to "Feels like",
     "humid" to "Humidity", "vis" to "Visibility", "press" to "Pressure",
-    "quake" to "Quakes", "radar" to "Radar",
+    "radar" to "Radar",
 )
 
 /** Arrangeable module cards on this tab — ids match the LazyColumn items.
@@ -202,8 +202,6 @@ fun WeatherScreen(
     loadWeather: suspend (Double, Double) -> WeatherReport?,
     tileLoader: suspend (String, String) -> ImageBitmap?,
     loadRadarPath: suspend () -> Pair<String, String>?,
-    loadQuakes: suspend (Double, Double) -> List<com.nicetide.tides.data.Quake> =
-        { _, _ -> emptyList() },
     loadStorms: suspend (Double, Double) -> List<com.nicetide.tides.data.Storm> =
         { _, _ -> emptyList() },
     loadStormTrack: suspend (com.nicetide.tides.data.Storm) ->
@@ -214,12 +212,6 @@ fun WeatherScreen(
         val la = data.latitude; val lo = data.longitude
         if (la != null && lo != null) value = loadWeather(la, lo)
     }
-    val quakes by produceState<List<com.nicetide.tides.data.Quake>>(
-        emptyList(), data.latitude, data.longitude) {
-        val la = data.latitude; val lo = data.longitude
-        if (la != null && lo != null) value = loadQuakes(la, lo)
-    }
-    val quake = quakes.firstOrNull()
     val storms by produceState<List<com.nicetide.tides.data.Storm>>(
         emptyList(), data.latitude, data.longitude) {
         val la = data.latitude; val lo = data.longitude
@@ -240,19 +232,6 @@ fun WeatherScreen(
         val s = stormFocus
         if (s != null) value = loadStormTrack(s)
     }
-    // quake detail sheet — opened from the tile or a map marker tap
-    var quakeDetail by remember {
-        mutableStateOf<com.nicetide.tides.data.Quake?>(null) }
-    quakeDetail?.let { q ->
-        QuakeSheet(q, if (data.latitude != null && data.longitude != null)
-            com.nicetide.tides.data.WeatherAlerts.earthKm(
-                data.latitude!!, data.longitude!!, q.lat, q.lon) else null,
-            units, distUnit, offset, timeFormat,
-            others = quakes.filter { it.timeMillis != q.timeMillis },
-            onSelectOther = { quakeDetail = it })
-            { quakeDetail = null }
-    }
-
     // ---- jiggle/edit mode (iOS-style arrange) ----
     val context = LocalContext.current
     val repo = remember { TideRepository.get(context) }
@@ -344,8 +323,6 @@ fun WeatherScreen(
                             tempUnit = tempUnit,
                             distUnit = distUnit, pressureUnit = pressureUnit,
                             timeFormat = timeFormat, offset = offset,
-                            quakes = quakes,
-                            onQuakeTap = { quakeDetail = it },
                             onExpand = { fullLayers = inlineLayers },
                         )
                     }
@@ -364,8 +341,6 @@ fun WeatherScreen(
                     "stats" -> Box(Modifier.cascade("wx_stats", 3)) {
                         StatGrid(report, units, windUnit, tempUnit,
                             distUnit, pressureUnit,
-                            quakes = quakes,
-                            lat = data.latitude, lon = data.longitude,
                             offset = offset, timeFormat = timeFormat,
                             editing = editMode,
                             onEnterEdit = { editMode = true },
@@ -429,7 +404,7 @@ fun WeatherScreen(
         item(key = "attrib") {
             Text(
                 "Map © OpenStreetMap contributors · Data: Open-Meteo · " +
-                    "Radar: RainViewer · Quakes: USGS · Storms: NHC",
+                    "Radar: RainViewer · Storms: NHC",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
             )
@@ -464,8 +439,6 @@ fun WeatherScreen(
             initialLayers = fl,
             units = units, windUnit = windUnit, tempUnit = tempUnit,
             timeFormat = timeFormat, offset = offset,
-            quakes = quakes,
-            onQuakeTap = { quakeDetail = it },
             focusStorm = stormFocus, stormTrack = stormTrack,
             onClose = { fullLayers = null; stormFocus = null },
         )
@@ -489,8 +462,6 @@ private fun WeatherMapCard(
     pressureUnit: String = "auto",
     timeFormat: String = "24",
     offset: ZoneId = ZoneOffset.UTC,
-    quakes: List<com.nicetide.tides.data.Quake> = emptyList(),
-    onQuakeTap: (com.nicetide.tides.data.Quake) -> Unit = {},
     onExpand: () -> Unit = {},
 ) {
     if (lat == null || lon == null) return
@@ -542,7 +513,6 @@ private fun WeatherMapCard(
                         else null,
                     units = units, windUnit = windUnit, tempUnit = tempUnit,
                     distUnit = distUnit, pressureUnit = pressureUnit,
-                    quakes = quakes, onQuakeTap = onQuakeTap,
                     controlsExtra = {
                         if (hours.size > 1) {
                             Surface(
@@ -685,7 +655,7 @@ private fun WeatherMapCard(
  * play steps through the hourly series, pause holds, the slider seeks.
  */
 @Composable
-private fun FullMapDialog(
+internal fun FullMapDialog(
     lat: Double, lon: Double,
     report: WeatherReport?,
     tileLoader: suspend (String, String) -> ImageBitmap?,
@@ -1913,8 +1883,6 @@ private class StatSpec(
 private fun StatGrid(report: WeatherReport?, units: String,
     windUnit: String, tempUnit: String,
     distUnit: String = "auto", pressureUnit: String = "auto",
-    quakes: List<com.nicetide.tides.data.Quake> = emptyList(),
-    lat: Double? = null, lon: Double? = null,
     offset: ZoneId = ZoneOffset.UTC, timeFormat: String = "12",
     editing: Boolean = false,
     onEnterEdit: () -> Unit = {},
@@ -2002,14 +1970,8 @@ private fun StatGrid(report: WeatherReport?, units: String,
                 "UV INDEX", uv.roundToInt().toString(), uvBand(uv),
                 it.then(tap("uv")), opensMap = true) })
         }
-        report.usAqi?.let { a ->
-            add(StatSpec("aqi", "Air quality") { StatTile(Icons.Outlined.Air,
-                "AIR QUALITY",
-                a.roundToInt().toString(),
-                listOfNotNull(aqiBand(a),
-                    report.pm25UgM3?.let { "PM2.5 ${it.roundToInt()} µg/m³" })
-                    .joinToString(" · "), it.then(tap("aqi")), opensMap = true) })
-        }
+        // air quality lives on the Live tab now — it's an observation,
+        // not a forecast
         report.feelsLikeC?.let { f ->
             add(StatSpec("feelslike", "Feels like") {
                 StatTile(Icons.Outlined.DeviceThermostat, "FEELS LIKE",
@@ -2041,37 +2003,8 @@ private fun StatGrid(report: WeatherReport?, units: String,
                 "Chance in coming hours", it.then(tap("radar")),
                 opensMap = true) })
         }
-        // nearest recent quake — always shown so "quiet" is information,
-        // not a missing tile; the map shows every event's epicenter and a
-        // marker tap opens the detail sheet (which lists the week's set)
-        add(StatSpec("quake", "Earthquakes") { mod ->
-            val quake = quakes.firstOrNull()
-            val dist = quake?.takeIf { lat != null && lon != null }?.let {
-                com.nicetide.tides.data.WeatherAlerts.earthKm(
-                    lat!!, lon!!, it.lat, it.lon)
-            }
-            val ago = quake?.let {
-                val h = (System.currentTimeMillis() - it.timeMillis) / 3_600_000L
-                when {
-                    h < 1 -> "<1h ago"
-                    h < 48 -> "${h}h ago"
-                    else -> "${h / 24}d ago"
-                }
-            }
-            StatTile(
-                Icons.Outlined.Landslide, "EARTHQUAKE",
-                quake?.let { "M%.1f".format(it.mag) } ?: "Quiet",
-                listOfNotNull(
-                    quake?.place,
-                    dist?.let { Format.distance(it, units, distUnit) + " away" },
-                    ago,
-                    if (quake == null)
-                        "No M4+ · ${Format.distance(800.0, units, distUnit)} · 7d"
-                    else null,
-                ).joinToString(" · "),
-                mod.then(tap("quake")),
-                opensMap = true)
-        })
+        // earthquakes moved to the Live tab — recent events are
+        // observations, never forecast
     }
 
     val byKey = tiles.associateBy { it.key }
@@ -2272,8 +2205,9 @@ private fun uvBand(uv: Double) = when {
     else -> "Extreme"
 }
 
-/** US AQI health bands (0–500 scale). */
-private fun aqiBand(aqi: Double) = when {
+/** US AQI health bands (0–500 scale). Internal — the Live tab's
+ *  conditions strip reuses it. */
+internal fun aqiBand(aqi: Double) = when {
     aqi <= 50 -> "Good"
     aqi <= 100 -> "Moderate"
     aqi <= 150 -> "Sensitive groups"
