@@ -288,9 +288,36 @@ fun NiceTideApp(
         val g1 by animateColorAsState(stops[1], spec, label = "g1")
         val g2 by animateColorAsState(stops[2], spec, label = "g2")
 
+        // screen-level sun — only Today mounts it. Sits behind every other
+        // layer (header pills, ocean window, nav) so the bloom can wash
+        // down from the top-right corner instead of starting mid-screen
+        // inside the clipped chart window. Report is repo-cached ~30 min.
+        val skyReport by androidx.compose.runtime.produceState<
+            com.nicetide.tides.data.WeatherReport?>(
+            null, route, state.data?.locationSlug, state.data?.fetchedAt,
+            state.motion) {
+            val d = state.data
+            value = if (route == "today" && state.motion == "full" &&
+                d?.latitude != null && d?.longitude != null)
+                vm.loadWeather(d.latitude!!, d.longitude!!) else null
+        }
+
         Box(Modifier.fillMaxSize().drawBehind {
             drawRect(Brush.verticalGradient(listOf(g0, g1, g2)))
         }) {
+            if (route == "today") {
+                state.data?.let { d ->
+                    SkySunGlow(
+                        scene = androidx.compose.runtime.remember(
+                            skyReport, state.now) {
+                            com.nicetide.tides.data.sceneWeather(
+                                skyReport, state.now) },
+                        daylight = com.nicetide.tides.data.daylightNow(
+                            d.days, state.now,
+                            Format.displayOffset(d, state.timeZone)),
+                        modifier = Modifier.fillMaxSize())
+                }
+            }
             // transparent Surface sets LocalContentColor — without a Surface
             // ancestor, unstyled Text defaults to black on the dark gradient.
             // fontScale override applies the user's Text-size setting to every
@@ -593,21 +620,6 @@ fun NiceTideApp(
                                                     modifier = Modifier.fillMaxSize())
                                             }
                                         }
-                                        // ambient weather scene over the
-                                        // curve — under the lanes, over the
-                                        // chart; no-ops without a report
-                                        WeatherParticles(
-                                            scene = androidx.compose.runtime
-                                                .remember(laneReport, state.now) {
-                                                com.nicetide.tides.data
-                                                    .sceneWeather(laneReport,
-                                                        state.now) },
-                                            daylight = com.nicetide.tides.data
-                                                .daylightNow(d.days,
-                                                    state.now,
-                                                    Format.displayOffset(
-                                                        d, state.timeZone)),
-                                            modifier = Modifier.fillMaxSize())
                                     }
                                     if (lanesMode) ChartLanes(
                                         lanes = state.chartLanes,
@@ -656,6 +668,8 @@ fun NiceTideApp(
                                     tempUnit = state.tempUnit,
                                     distUnit = state.distUnit,
                                     pressureUnit = state.pressureUnit,
+                                    metric = state.liveMapMetric,
+                                    onMetric = vm::setLiveMapMetric,
                                     timeFormat = state.timeFormat,
                                     offset = Format.displayOffset(d, state.timeZone),
                                     loadStations = vm::loadPwsStations,

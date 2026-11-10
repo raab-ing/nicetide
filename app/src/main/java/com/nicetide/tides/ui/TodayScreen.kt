@@ -357,6 +357,10 @@ fun TodayScreen(
             scene = androidx.compose.runtime.remember(report, sceneAnchor) {
                 com.nicetide.tides.data.sceneWeather(report, sceneAnchor) },
             daylight = sceneDaylight,
+            // the sun lives on the screen-level sky layer so its bloom
+            // can reach the status-bar corner — this window keeps the
+            // rain, clouds, fog and wind streaks
+            showSun = false,
             modifier = Modifier.fillMaxSize())
 
         // ---- glance line: sun + moon + range at a glance, Details expands ----

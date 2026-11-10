@@ -102,6 +102,14 @@ object CelestialIcons {
                 val waxing = phase in setOf(
                     MoonPhase.WAXING_CRESCENT, MoonPhase.FIRST_QUARTER,
                     MoonPhase.WAXING_GIBBOUS)
+                // a sliver under ~10% disappears into the dark disc — lay a
+                // whisper of the lit color under it so the phase circle
+                // still reads as a moon, not an empty ring
+                if (k < 0.10) {
+                    val ghost = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = litColor; alpha = 30 }
+                    c.drawCircle(cx, cy, r, ghost)
+                }
                 val p = moonPath(cx, cy, r, k, waxing)
                 c.drawPath(p, lit)
             }

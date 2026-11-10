@@ -1,11 +1,15 @@
 package com.nicetide.tides.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -36,8 +40,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nicetide.tides.data.AlertRule
@@ -73,6 +81,9 @@ fun SettingsScreen(
 
         // theme gallery — presets are starting points, not the ceiling
         val systemDark = isSystemInDarkTheme()
+        // custom colors — progressive disclosure behind one row
+        var colorLabOpen by remember { mutableStateOf(false) }
+        val hasCustom = state.appearance.hasOverrides
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -95,6 +106,44 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
+            // odd preset count leaves a full-width orphan — the color lab
+            // fills the sibling slot and doubles as its doorway
+            if (THEME_PRESETS.size % 2 == 1) {
+                val cs = MaterialTheme.colorScheme
+                Column(
+                    Modifier.weight(1f)
+                        .clickable { colorLabOpen = true }
+                        .semantics {
+                            contentDescription =
+                                "Custom palette — opens color editor" },
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().height(84.dp)
+                            .clip(RoundedCornerShape(TideRadius.M))
+                            .border(1.dp, cs.onSurface.copy(alpha = 0.14f),
+                                RoundedCornerShape(TideRadius.M)),
+                    ) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawRect(Brush.linearGradient(listOf(
+                                Color(0xFF5E9CF5), Color(0xFF43C6DB),
+                                Color(0xFF4CC38A), Color(0xFFF5B84C),
+                                Color(0xFFF0734F), Color(0xFF7B4FE0))))
+                        }
+                        Icon(Icons.Outlined.Tune, null,
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.align(Alignment.Center)
+                                .size(26.dp))
+                    }
+                    Text("Custom palette",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(top = 5.dp))
+                    Text(
+                        if (hasCustom) "Overrides active"
+                        else "Paint any role",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurface.copy(alpha = 0.55f), maxLines = 1)
+                }
+            }
         }
 
         // live swatch — renders with the effective colors right now
@@ -103,9 +152,6 @@ fun SettingsScreen(
             imperial = state.units == "ft",
         )
 
-        // custom colors — progressive disclosure behind one row
-        var colorLabOpen by remember { mutableStateOf(false) }
-        val hasCustom = state.appearance.hasOverrides
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
             shape = RoundedCornerShape(TideRadius.M),

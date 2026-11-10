@@ -40,13 +40,16 @@ import kotlin.math.sin
  * nothing at all when [scene] is null — no fabricated clear sky.
  * Particle alpha fades in below ~8% of the height so hero numerals and
  * the masthead stay crisp while precipitation reads over the water.
- * [daylight] gates the sun — rays and glow never render at night.
+ * [daylight] gates the sun — rays and glow never render at night;
+ * [showSun] suppresses the sun entirely when a screen-level sky layer
+ * owns it (Today) or when the surface wants no sun at all.
  */
 @Composable
 fun WeatherParticles(
     scene: SceneWeather?,
     daylight: Boolean = true,
     modifier: Modifier = Modifier,
+    showSun: Boolean = true,
 ) {
     if (scene == null) return
     // clear sky at night has nothing to draw — skip the loop entirely
@@ -178,7 +181,7 @@ fun WeatherParticles(
             }
 
             SkyScene.CLOUD, SkyScene.PARTLY, SkyScene.FOG -> {
-                if (scene.kind == SkyScene.PARTLY && daylight)
+                if (scene.kind == SkyScene.PARTLY && daylight && showSun)
                     drawMiniSun(w, h, px, phase, sunGlow, sunColor)
                 if (scene.kind == SkyScene.FOG) {
                     for (i in 0 until 3) {
@@ -218,7 +221,7 @@ fun WeatherParticles(
                 }
             }
 
-            SkyScene.CLEAR -> if (daylight)
+            SkyScene.CLEAR -> if (daylight && showSun)
                 drawMiniSun(w, h, px, phase, sunGlow, sunColor, full = true)
         }
 
@@ -269,6 +272,42 @@ fun WeatherParticles(
     }
 }
 
+/**
+ * Screen-level sun layer — the bloom and shafts alone, meant to be
+ * mounted on the outermost full-screen Box so the glow can wash down
+ * from the top-right corner behind the header instead of being clipped
+ * to an inner content window. Same gating contract as [WeatherParticles]:
+ * nothing without full ambient motion, foreground, a daylight scene,
+ * and a CLEAR or PARTLY sky — every other kind has no sun to draw.
+ */
+@Composable
+fun SkySunGlow(
+    scene: SceneWeather?,
+    daylight: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (scene == null || !daylight) return
+    if (scene.kind != SkyScene.CLEAR && scene.kind != SkyScene.PARTLY) return
+    if (!ambientLoopsEnabled() || !appForegrounded()) return
+
+    val sunColor = Color(TideTokens.SUN)
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val sunGlow = sunColor.copy(alpha = if (dark) 0.14f else 0.10f)
+    val px = androidx.compose.ui.platform.LocalDensity.current.density
+    val period = if (scene.kind == SkyScene.CLEAR) 16000 else 26000
+    val phase by rememberInfiniteTransition("skySun").animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(period, easing = LinearEasing),
+            RepeatMode.Restart),
+        label = "phase")
+
+    Canvas(modifier.fillMaxSize()) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        drawMiniSun(size.width, size.height, px, phase,
+            sunGlow, sunColor, full = true)
+    }
+}
+
 /** Soft cumulus puff — three radial-gradient lobes, same recipe as the
  *  widget's cloud glyph but feathered for the big screen. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.cloudPuff(
@@ -293,7 +332,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMiniSun(
     w: Float, h: Float, px: Float, phase: Float,
     glow: Color, ray: Color, full: Boolean = false,
 ) {
-    val gc = if (full) Offset(w * 0.82f, -h * 0.04f)
+    val gc = if (full) Offset(w * 0.86f, -h * 0.04f)
         else Offset(w * 0.82f, h * 0.10f)
     val gr = (if (full) minOf(w, h) * 0.85f else minOf(w, h) * 0.48f)
     // Multi-stop atmospheric bloom
