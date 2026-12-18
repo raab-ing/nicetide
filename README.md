@@ -24,7 +24,7 @@
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07_settings.png" width="23%" alt="Settings">
 </p>
 <p align="center">
-  <sub>Today · Charts · Forecast · Live — Tables · Solunar · Settings (San Diego, Abyss theme)</sub>
+  <sub>Today · Charts · Forecast · Live · Tables · Solunar · Settings — San Diego, Abyss theme</sub>
 </p>
 
 ## Home-screen widgets
@@ -145,15 +145,20 @@ labeled distinctly; missing data renders "—", never a fabricated value.
 
 ## Build
 
-Toolchain at `C:\Users\Dev\Android` (JDK 17, SDK 35, Gradle wrapper).
+Requirements: JDK 17, Android SDK 35. The Gradle wrapper is included —
+no separate Gradle install needed.
 
 ```powershell
-.\gradlew.bat assembleDebug
-.\gradlew.bat assembleRelease   # R8 + resource shrinking; debug-signed
-                              # until keystore.properties exists
+.\gradlew.bat assembleDebug      # Windows
+./gradlew assembleDebug          # macOS / Linux
+
+.\gradlew.bat assembleRelease    # R8 + resource shrinking; debug-signed
+                                 # until keystore.properties exists
 ```
 
-APKs: `app/build/outputs/apk/{debug,release}/`
+APKs: `app/build/outputs/apk/{debug,release}/` — or grab the CI-built
+release APK from the latest
+[Actions run](https://github.com/raab-ing/nicetide/actions).
 
 ## Tests
 
