@@ -13,15 +13,15 @@
 ---
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_today.png" width="205" alt="Today">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02_charts.png" width="205" alt="Charts">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03_forecast.png" width="205" alt="Forecast">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04_live.png" width="205" alt="Live">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_today.png" width="23%" alt="Today">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02_charts.png" width="23%" alt="Charts">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03_forecast.png" width="23%" alt="Forecast">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04_live.png" width="23%" alt="Live">
 </p>
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05_tables.png" width="205" alt="Tables">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/06_solunar.png" width="205" alt="Solunar">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07_settings.png" width="205" alt="Settings">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05_tables.png" width="23%" alt="Tables">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/06_solunar.png" width="23%" alt="Solunar">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07_settings.png" width="23%" alt="Settings">
 </p>
 <p align="center">
   <sub>Today · Charts · Forecast · Live — Tables · Solunar · Settings (San Diego, Abyss theme)</sub>
@@ -34,18 +34,18 @@ instance (location, theme, colors, opacity, units, fields). Full catalogue:
 [`WIDGETS.md`](WIDGETS.md).
 
 <p align="center">
-  <img src="docs/widgets/chart.png" width="640" alt="Tide chart widget">
+  <img src="docs/widgets/chart.png" width="84%" alt="Tide chart widget">
 </p>
 <p align="center">
-  <img src="docs/widgets/today.png" width="315" alt="Today dashboard widget">
-  <img src="docs/widgets/countdown.png" width="315" alt="Countdown widget">
+  <img src="docs/widgets/today.png" width="41%" alt="Today dashboard widget">
+  <img src="docs/widgets/countdown.png" width="41%" alt="Countdown widget">
 </p>
 <p align="center">
-  <img src="docs/widgets/marine.png" width="315" alt="Marine widget">
-  <img src="docs/widgets/mooncal.png" width="315" alt="Moon week widget">
+  <img src="docs/widgets/marine.png" width="41%" alt="Marine widget">
+  <img src="docs/widgets/mooncal.png" width="41%" alt="Moon week widget">
 </p>
 <p align="center">
-  <img src="docs/widgets/week.png" width="640" alt="Week forecast widget">
+  <img src="docs/widgets/week.png" width="84%" alt="Week forecast widget">
 </p>
 
 ## Features

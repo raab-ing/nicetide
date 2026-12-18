@@ -13,14 +13,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
+      # ubuntu-latest runners ship the Android SDK preinstalled with
+      # licenses accepted — android-actions/setup-android@v3 is broken
+      # on current runners and unnecessary
       - name: Gradle cache
         uses: actions/cache@v4
         with:
