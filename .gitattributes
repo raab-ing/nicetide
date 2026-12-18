@@ -1,0 +1,4 @@
+# HTML files are a test fixture and a dev tool, not product code —
+# keep them out of the language stats
+app/src/test/resources/*.html linguist-vendored
+tools/*.html linguist-vendored
