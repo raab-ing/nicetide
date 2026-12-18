@@ -1,9 +1,52 @@
-# NiceTide
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/icon.png" width="96" alt="NiceTide icon">
+</p>
 
-Coastal intelligence for your home screen — a Kotlin + Jetpack Compose app
-with a 23-template Jetpack Glance widget ecosystem. Tide predictions, marine
-weather, astronomy, earthquakes, tropical storms, rocket launches, and NOAA
-space weather for any coastal location.
+<h1 align="center">NiceTide</h1>
+
+<p align="center">
+  <b>Coastal intelligence, rendered beautifully.</b><br>
+  Tides, marine weather, and the sky — for any coast on Earth.<br>
+  Kotlin + Jetpack Compose, with a 24-template widget ecosystem.
+</p>
+
+---
+
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_today.png" width="205" alt="Today">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02_charts.png" width="205" alt="Charts">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03_forecast.png" width="205" alt="Forecast">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04_live.png" width="205" alt="Live">
+</p>
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05_tables.png" width="205" alt="Tables">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/06_solunar.png" width="205" alt="Solunar">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07_settings.png" width="205" alt="Settings">
+</p>
+<p align="center">
+  <sub>Today · Charts · Forecast · Live — Tables · Solunar · Settings (San Diego, Abyss theme)</sub>
+</p>
+
+## Home-screen widgets
+
+24 templates — every one rendered live with real data, configurable per
+instance (location, theme, colors, opacity, units, fields). Full catalogue:
+[`WIDGETS.md`](WIDGETS.md).
+
+<p align="center">
+  <img src="docs/widgets/chart.png" width="640" alt="Tide chart widget">
+</p>
+<p align="center">
+  <img src="docs/widgets/today.png" width="315" alt="Today dashboard widget">
+  <img src="docs/widgets/countdown.png" width="315" alt="Countdown widget">
+</p>
+<p align="center">
+  <img src="docs/widgets/marine.png" width="315" alt="Marine widget">
+  <img src="docs/widgets/mooncal.png" width="315" alt="Moon week widget">
+</p>
+<p align="center">
+  <img src="docs/widgets/week.png" width="640" alt="Week forecast widget">
+</p>
 
 ## Features
 
@@ -25,17 +68,19 @@ space weather for any coastal location.
 - **Forecast** — weather + marine forecast modules on an arrangeable,
   iOS-style editable board (long-press → jiggle, drag-reorder, hide/restore,
   persisted): hourly strips, marine outlook (waves/swell/wind), rain,
-  advisories, earthquakes (USGS M4+/800 km/7 d), tropical systems (NHC,
-  2000 km same-basin cap), forecast map (OSM + RainViewer radar), Weather
-  Underground PWS history.
+  advisories, tropical systems (NHC, 2000 km same-basin cap), forecast map
+  (OSM + RainViewer radar), Weather Underground PWS history.
+- **Live** — observations as they happen: Weather Underground personal
+  weather stations on a map (temp/wind/gusts/humidity with per-metric
+  color ramps), air quality, and recent earthquakes (USGS M4+/800 km/7 d).
 - **Solunar** — sun/moon arcs, moon-week strip, space weather (Kp),
   upcoming launches, sky events — same arrangeable edit mode.
 - **Tables** — chronological high/low events per day with heights and
   sun/moon times, king/minus-tide cards, per-day range index
   (tidal-coefficient-style % of the window's biggest day beside the
   Spring/Neap tag), a flow & slack card (normalized level-flow rate,
-  slack-water countdown, six-hour rule-of-twelfths strip), and
-  estimated-series labeling.
+  slack-water countdown, six-hour rule-of-twelfths strip), NOAA current
+  predictions, and estimated-series labeling.
 - **Wonder** — station atlas map of every NOAA prediction station with
   primary (reference) vs subordinate markers, a "nearest to you" strip
   ranked by real distance, weather map, and explore surfaces.
@@ -43,7 +88,7 @@ space weather for any coastal location.
   with manual map-pin fallback, Station Atlas pick-on-map, recents and
   favorites with "offline ready" badges (cached series keeps their tides
   alive with no network).
-- **Widgets** — 23 provider entries across two families: the classic
+- **Widgets** — 24 provider entries across two families: the classic
   chart/clock/mini/stat widgets and a 17-template dashboard family
   (conditions, today, weather, marine, wind, surf, rain, quake, tide table,
   countdown, forecast timeline, custom chart, astro, lunar calendar,
@@ -51,17 +96,14 @@ space weather for any coastal location.
   Per-instance config (location, theme, colors, opacity, units, time zone,
   font scale, fields, chart variable, range), live previews on Android 15+,
   per-template deep links, stale badges, and honest empty states.
-  Full catalogue: `WIDGETS.md`.
+- **Themes** — Midnight Ocean, Abyss (true-black AMOLED), Arctic, and
+  more, plus a custom color lab that paints every role; the palette
+  follows you into widgets and notifications.
 - **Alerts** — rule engine (tide above/below, swell, wind, solunar major,
   advisories) with a per-rule "daylight hours only" gate, plus a Live
   Update tide tracker (progress notification;
   promoted "Live Update" + Now Bar on Android 16/One UI 8).
 - **Share cards** — rendered condition cards shareable as images.
-- **Settings** — units, temperature/wind/distance/pressure units, time
-  format, station-vs-device time zone, theme + appearance, tide source
-  preference (tide-forecast → NOAA CO-OPS → Slackwater → UKHO chain),
-  Weather Underground + UKHO key entry, alert rules, reduced-motion
-  intensity.
 - **Offline by design** — per-location cache + a harmonic model that
   re-synthesizes fresh extrema from the last good series when every
   provider is unreachable (labeled "Estimated"). If the selected place
@@ -142,4 +184,8 @@ app/src/main/java/com/nicetide/tides/
   notify/  TideAlerts, TideLiveUpdate
 ```
 
-Note: predicted tides only — not for navigation.
+---
+
+<p align="center">
+  <sub>Note: predicted tides only — not for navigation.</sub>
+</p>
