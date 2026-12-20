@@ -408,7 +408,11 @@ fun NiceTideApp(
                                         nav.navigate("locations") {
                                             launchSingleTop = true }
                                     },
-                                    loadWeather = vm::loadWeather)
+                                    loadWeather = vm::loadWeather,
+                                    loadNearestTide = { la, lo ->
+                                        runCatching { vm.nearestLocation(la, lo) }
+                                            .getOrNull() },
+                                    onExploreTides = { loc -> vm.selectLocation(loc) })
                             }
                         }
                         composable("charts") {

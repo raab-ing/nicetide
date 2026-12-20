@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.Intent
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.pager.HorizontalPager
@@ -111,6 +112,11 @@ fun TodayScreen(
     /** merged forecast for the outlook line (Open-Meteo chain). */
     loadWeather: suspend (Double, Double) -> com.nicetide.tides.data.WeatherReport? =
         { _, _ -> null },
+    /** no-tide places only: nearest covered station for the explore card. */
+    loadNearestTide: suspend (Double, Double) -> com.nicetide.tides.data.TideLocation? =
+        { _, _ -> null },
+    /** tap on the explore card — switches to the nearest covered station. */
+    onExploreTides: ((com.nicetide.tides.data.TideLocation) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val report by androidx.compose.runtime.produceState<
@@ -337,6 +343,8 @@ fun TodayScreen(
                     chartFill, chartLabels, chartMarkers, chartNowline,
                     chartNight, onNightToggle, sharedRange,
                     bottomReserve = overlayReserve,
+                    loadNearestTide = loadNearestTide,
+                    onExploreTides = onExploreTides,
                     outlookLine = report?.let { r ->
                         com.nicetide.tides.data.Insights.outlook(
                             r, now, offset, timeFormat, units, windUnit) })
@@ -416,6 +424,11 @@ private fun DayPage(
     /** canvas bottom space reserved for overlay UI (glance row/details):
      *  the water runs beneath it to the window's edge. */
     bottomReserve: androidx.compose.ui.unit.Dp = 0.dp,
+    /** no-tide places only: nearest covered station for the explore card. */
+    loadNearestTide: suspend (Double, Double) -> com.nicetide.tides.data.TideLocation? =
+        { _, _ -> null },
+    /** tap on the explore card — switches to the nearest covered station. */
+    onExploreTides: ((com.nicetide.tides.data.TideLocation) -> Unit)? = null,
 ) {
     val day = data.days.getOrNull(page)
     val date = day?.let { LocalDate.parse(it.date) } ?: today
@@ -851,7 +864,11 @@ private fun DayPage(
     // the weather outlook line. The day pager still sweeps the astro window.
     if (!data.hasTides) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 20.dp),
+            // scrollable — on short screens the sky card plus the explore
+            // jump overflow a centered column and the overflow clips away
+            Modifier.fillMaxSize()
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -907,6 +924,59 @@ private fun DayPage(
                     }
                 }
             }
+            // the ocean is never far — offer the nearest covered station as
+            // an explore jump so no-tide users still meet the tide engine
+            val nearest by androidx.compose.runtime.produceState<
+                com.nicetide.tides.data.TideLocation?>(
+                null, data.latitude, data.longitude) {
+                val la = data.latitude; val lo = data.longitude
+                if (la != null && lo != null)
+                    value = runCatching { loadNearestTide(la, lo) }.getOrNull()
+            }
+            val explore = onExploreTides
+            nearest?.let { loc ->
+                if (explore != null) {
+                    Spacer(Modifier.height(12.dp))
+                    GlassCard(
+                        modifier = Modifier.clickable { explore(loc) }) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.Waves, contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Nearest tides: " + loc.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style
+                                        .TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "tap to explore the tide engine",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                        .copy(alpha = 0.6f),
+                                )
+                            }
+                            Icon(
+                                androidx.compose.material.icons.Icons.AutoMirrored
+                                    .Outlined.KeyboardArrowRight,
+                                contentDescription = "Explore tides at " + loc.name,
+                                tint = MaterialTheme.colorScheme.onSurface
+                                    .copy(alpha = 0.5f),
+                            )
+                        }
+                    }
+                }
+            }
+            // clear the fixed overlay chrome — without this the column's tail
+            // scrolls up only to hide behind the glance capsule and nav bar
+            Spacer(Modifier.height(bottomReserve + 24.dp))
         }
         return
     }

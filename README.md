@@ -65,6 +65,9 @@ instance (location, theme, colors, opacity, units, fields). Full catalogue:
 [`WIDGETS.md`](WIDGETS.md).
 
 <p align="center">
+  <img src="docs/widgets/homescreen-mockup.png" width="34%" alt="Widgets on a home screen">
+</p>
+<p align="center">
   <img src="docs/widgets/chart.png" width="84%" alt="Tide chart widget">
 </p>
 <p align="center">
