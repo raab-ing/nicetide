@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NiceTide — Coastal intelligence, rendered beautifully</title>
+<meta name="description" content="Tides, marine weather, and the sky for any coast on Earth. Kotlin + Jetpack Compose, offline-first, 24 widget templates.">
+<meta property="og:title" content="NiceTide">
+<meta property="og:description" content="Coastal intelligence, rendered beautifully.">
+<meta property="og:image" content="social-preview.png">
+<link rel="icon" href="assets/icon.png">
+<style>
+  :root {
+    --bg0: #04090f;
+    --bg1: #0a1622;
+    --bg2: #10222f;
+    --ink: #eaf2f7;
+    --dim: #93aebe;
+    --accent: #3fc6e0;
+    --accent2: #2b8fc4;
+    --card: rgba(23, 51, 74, .38);
+    --line: rgba(63, 198, 224, .14);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg0);
+    color: var(--ink);
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif;
+    overflow-x: hidden;
+    line-height: 1.6;
+  }
+  .glow {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(1100px 500px at 85% -5%, rgba(63,198,224,.13), transparent 60%),
+      radial-gradient(900px 600px at 10% 110%, rgba(43,143,196,.10), transparent 55%),
+      linear-gradient(180deg, var(--bg0), var(--bg1) 60%, var(--bg0));
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---------- hero ---------- */
+  header {
+    min-height: 92vh;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    text-align: center; position: relative; padding: 80px 24px 40px;
+  }
+  .icon {
+    width: 110px; height: 110px; border-radius: 26px;
+    box-shadow: 0 12px 48px rgba(63,198,224,.35), 0 2px 8px rgba(0,0,0,.6);
+    animation: rise .9s cubic-bezier(.2,.8,.2,1) both;
+  }
+  h1 {
+    font-size: clamp(3rem, 8vw, 5.2rem);
+    font-weight: 700; letter-spacing: -0.03em; margin-top: 28px;
+    background: linear-gradient(120deg, #fff 30%, var(--accent) 80%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: rise .9s .1s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .tagline {
+    font-size: clamp(1.1rem, 2.6vw, 1.5rem); color: var(--accent);
+    font-weight: 300; letter-spacing: .01em; margin-top: 6px;
+    animation: rise .9s .2s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .sub {
+    color: var(--dim); max-width: 560px; margin: 18px auto 0; font-size: 1.02rem;
+    animation: rise .9s .3s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .cta { display: flex; gap: 14px; margin-top: 36px; flex-wrap: wrap; justify-content: center;
+    animation: rise .9s .4s cubic-bezier(.2,.8,.2,1) both; }
+  .btn {
+    padding: 13px 30px; border-radius: 999px; font-size: 1rem; font-weight: 600;
+    text-decoration: none; transition: transform .18s, box-shadow .18s;
+  }
+  .btn-primary {
+    background: linear-gradient(120deg, var(--accent), var(--accent2));
+    color: #04121e; box-shadow: 0 6px 24px rgba(63,198,224,.35);
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 32px rgba(63,198,224,.5); }
+  .btn-ghost { color: var(--ink); border: 1px solid rgba(147,174,190,.35); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  @keyframes rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+
+  .hero-phones { margin-top: 64px; width: min(760px, 92vw); animation: rise 1s .5s cubic-bezier(.2,.8,.2,1) both; }
+  .hero-phones img { width: 100%; border-radius: 18px; }
+
+  /* ---------- sections ---------- */
+  section { padding: 90px 0 30px; }
+  h2 {
+    font-size: clamp(1.7rem, 4vw, 2.4rem); font-weight: 650; letter-spacing: -0.02em;
+    text-align: center; margin-bottom: 10px;
+  }
+  .lede { text-align: center; color: var(--dim); max-width: 620px; margin: 0 auto 44px; }
+
+  .clips { display: flex; gap: 22px; justify-content: center; flex-wrap: wrap; }
+  .clips img {
+    width: min(300px, 44vw); border-radius: 20px;
+    border: 1px solid var(--line);
+    box-shadow: 0 18px 50px rgba(0,0,0,.55);
+  }
+  .cap { text-align: center; color: var(--dim); font-size: .85rem; margin-top: 16px; }
+
+  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+  .gallery img {
+    width: 100%; border-radius: 14px; border: 1px solid var(--line);
+    transition: transform .25s, box-shadow .25s;
+  }
+  .gallery img:hover { transform: translateY(-5px) scale(1.02); box-shadow: 0 16px 44px rgba(63,198,224,.18); }
+
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+  .feat {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 24px 22px; backdrop-filter: blur(6px);
+  }
+  .feat h3 { font-size: 1.05rem; color: var(--accent); font-weight: 650; margin-bottom: 8px; }
+  .feat p { color: var(--dim); font-size: .92rem; line-height: 1.55; }
+
+  .widgets img, .themes img { width: 100%; border-radius: 14px; border: 1px solid var(--line); }
+  .themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px; }
+
+  /* ---------- download ---------- */
+  .download {
+    margin: 90px auto 30px; text-align: center;
+    background: linear-gradient(160deg, rgba(63,198,224,.10), rgba(43,143,196,.05));
+    border: 1px solid var(--line); border-radius: 24px; padding: 56px 30px;
+  }
+  .steps { text-align: left; max-width: 480px; margin: 26px auto 0; color: var(--dim); font-size: .95rem; }
+  .steps li { margin: 8px 0; }
+  .steps code { background: rgba(63,198,224,.12); padding: 2px 7px; border-radius: 6px; color: var(--accent); font-size: .85rem; }
+
+  footer { text-align: center; color: var(--dim); font-size: .85rem; padding: 60px 0 40px; }
+  footer a { color: var(--accent); text-decoration: none; }
+  .wave-sep { display: block; margin: 0 auto; opacity: .5; }
+</style>
+</head>
+<body>
+<div class="glow"></div>
+
+<header>
+  <img class="icon" src="assets/icon.png" alt="NiceTide icon">
+  <h1>NiceTide</h1>
+  <div class="tagline">Coastal intelligence, rendered beautifully.</div>
+  <p class="sub">Tides, marine weather, and the sky — for any coast on Earth.
+     Offline-first, multi-provider, with a 24-template widget ecosystem.</p>
+  <div class="cta">
+    <a class="btn btn-primary" href="https://github.com/raab-ing/nicetide/releases/latest">Download APK</a>
+    <a class="btn btn-ghost" href="https://github.com/raab-ing/nicetide">GitHub</a>
+  </div>
+  <div class="hero-phones">
+    <img src="social-preview.png" alt="NiceTide on devices">
+  </div>
+</header>
+
+<div class="wrap">
+
+<section id="motion">
+  <h2>Alive in your hand</h2>
+  <p class="lede">The buoy rides the measured water height. The tide arrow breathes
+     with the flow. Weather drifts through the scene. Nothing on this screen is static.</p>
+  <div class="clips">
+    <img src="clips/today-motion.webp" alt="Today screen in motion">
+    <img src="clips/charts-pan.webp" alt="The two-day chart, alive">
+  </div>
+  <div class="cap">Recorded on-device — no mockups, no renders</div>
+</section>
+
+<section id="screens">
+  <h2>Every screen, considered</h2>
+  <p class="lede">Seven surfaces, one design language — shot live in San Diego.</p>
+  <div class="gallery">
+    <img src="assets/01_today.png" alt="Today" loading="lazy">
+    <img src="assets/02_charts.png" alt="Charts" loading="lazy">
+    <img src="assets/03_forecast.png" alt="Forecast" loading="lazy">
+    <img src="assets/04_live.png" alt="Live" loading="lazy">
+    <img src="assets/05_tables.png" alt="Tables" loading="lazy">
+    <img src="assets/06_solunar.png" alt="Solunar" loading="lazy">
+    <img src="assets/07_settings.png" alt="Settings" loading="lazy">
+  </div>
+</section>
+
+<section id="themes">
+  <h2>Nine themes, one coastline</h2>
+  <p class="lede">The same screen re-skinned — from true-black AMOLED to warm dusk.</p>
+  <div class="themes">
+    <img src="assets/01_today.png" alt="Abyss" loading="lazy">
+    <img src="themes/today-arctic.png" alt="Arctic" loading="lazy">
+    <img src="themes/today-sunset.png" alt="Sunset Coast" loading="lazy">
+    <img src="themes/today-aurora.png" alt="Aurora" loading="lazy">
+  </div>
+</section>
+
+<section id="features">
+  <h2>Under the surface</h2>
+  <p class="lede">The polish is visible; the engineering is why it works offline on a boat.</p>
+  <div class="features">
+    <div class="feat"><h3>Offline-first tides</h3><p>Multi-provider predictions with on-device harmonic fallback — weeks of tides with no signal, anywhere on Earth.</p></div>
+    <div class="feat"><h3>Real-time observations</h3><p>NOAA buoys, coastal stations, weather networks — measured water height, wind, pressure, and air quality as they happen.</p></div>
+    <div class="feat"><h3>Marine weather</h3><p>Wave height, swell period, wind gusts, advisories, storm tracks, even recent earthquakes — the full picture before you launch.</p></div>
+    <div class="feat"><h3>Solunar intelligence</h3><p>Sun and moon arcs, golden hours, twilight grid, moon phase — the sky half of coastal life.</p></div>
+    <div class="feat"><h3>24 widget templates</h3><p>Every one configurable per instance — location, theme, colors, opacity, units, fields. Your home screen, your tide.</p></div>
+    <div class="feat"><h3>Living scene</h3><p>A buoy that rides real measurements, weather particles, a crab that walks out at low tide — data visualization with a pulse.</p></div>
+  </div>
+</section>
+
+<section id="widgets" class="widgets">
+  <h2>Your home screen, tidal</h2>
+  <p class="lede">Real renders of the exact pixels the launcher draws.</p>
+  <img src="widgets/chart.png" alt="Tide chart widget" loading="lazy" style="margin-bottom:16px">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    <img src="widgets/today.png" alt="Today widget" loading="lazy">
+    <img src="widgets/countdown.png" alt="Countdown widget" loading="lazy">
+    <img src="widgets/marine.png" alt="Marine widget" loading="lazy">
+    <img src="widgets/mooncal.png" alt="Moon week widget" loading="lazy">
+  </div>
+</section>
+
+<section class="download" id="download">
+  <h2>Set sail</h2>
+  <p class="lede">Free, open-source, no accounts, no tracking.</p>
+  <div class="cta">
+    <a class="btn btn-primary" href="https://github.com/raab-ing/nicetide/releases/latest">Download the APK</a>
+  </div>
+  <ol class="steps">
+    <li>Download <code>NiceTide-v1.x.apk</code> from the latest release</li>
+    <li>Tap it — Android will ask to allow installs from your browser once</li>
+    <li>Pick your coast — the app handles the rest</li>
+  </ol>
+</section>
+
+<footer>
+  <svg class="wave-sep" width="120" height="24" viewBox="0 0 120 24" fill="none">
+    <path d="M2 12 Q 16 2, 30 12 T 58 12 T 86 12 T 114 12" stroke="#3fc6e0" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>
+  <p style="margin-top:14px">Built with Kotlin + Jetpack Compose · <a href="https://github.com/raab-ing/nicetide">Source on GitHub</a> · MIT license<br>
+  Not for navigation — always confirm critical conditions with official sources.</p>
+</footer>
+
+</div>
+</body>
+</html>
