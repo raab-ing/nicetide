@@ -10,6 +10,13 @@
   Kotlin + Jetpack Compose, with a 24-template widget ecosystem.
 </p>
 
+<p align="center">
+  <a href="https://github.com/raab-ing/nicetide/actions"><img src="https://github.com/raab-ing/nicetide/actions/workflows/android.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/raab-ing/nicetide/releases"><img src="https://img.shields.io/github/v/release/raab-ing/nicetide" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/raab-ing/nicetide" alt="License"></a>
+  <img src="https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white" alt="Platform">
+</p>
+
 ---
 
 <p align="center">
@@ -25,6 +32,30 @@
 </p>
 <p align="center">
   <sub>Today · Charts · Forecast · Live · Tables · Solunar · Settings — San Diego, Abyss theme</sub>
+</p>
+
+Everything above is alive — the buoy rides the measured water height, the
+tide arrow breathes with the flow, weather particles drift through the scene,
+and the chart glows with sun, moon, and night bands:
+
+<p align="center">
+  <img src="docs/clips/today-motion.webp" width="32%" alt="Today screen in motion">
+  <img src="docs/clips/charts-pan.webp" width="32%" alt="Charts interaction">
+</p>
+<p align="center">
+  <sub>Today, looping · the two-day chart, alive</sub>
+</p>
+
+Nine themes re-skin every pixel — the same Today screen in four of them:
+
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_today.png" width="23%" alt="Abyss theme">
+  <img src="docs/themes/today-arctic.png" width="23%" alt="Arctic theme">
+  <img src="docs/themes/today-sunset.png" width="23%" alt="Sunset Coast theme">
+  <img src="docs/themes/today-aurora.png" width="23%" alt="Aurora theme">
+</p>
+<p align="center">
+  <sub>Abyss · Arctic · Sunset Coast · Aurora — five more in Settings</sub>
 </p>
 
 ## Home-screen widgets
