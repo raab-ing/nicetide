@@ -33,7 +33,7 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
-      # release signing — secrets are absent on fork PRs; in that case the
+      # release signing â€” secrets are absent on fork PRs; in that case the
       # build falls back to debug signing (see app/build.gradle) and the
       # artifact is unsigned-by-release-key but still installable
       - name: Decode release keystore
